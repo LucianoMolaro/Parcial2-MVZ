@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from sqlmodel import Session, select
 
 from app.core.Database import engine
@@ -21,9 +23,10 @@ ESTADOS_PEDIDO = [
     EstadoPedido(codigo="PENDIENTE",  descripcion="Pendiente de confirmación", orden=1, es_terminal=False),
     EstadoPedido(codigo="CONFIRMADO", descripcion="Confirmado por el local",   orden=2, es_terminal=False),
     EstadoPedido(codigo="EN_PREP",    descripcion="En preparación",            orden=3, es_terminal=False),
-    EstadoPedido(codigo="EN_CAMINO",  descripcion="En camino al cliente",      orden=4, es_terminal=False),
-    EstadoPedido(codigo="ENTREGADO",  descripcion="Entregado al cliente",      orden=5, es_terminal=True),
-    EstadoPedido(codigo="CANCELADO",  descripcion="Pedido cancelado",          orden=6, es_terminal=True),
+    EstadoPedido(codigo="LISTO",      descripcion="Listo para retirar",        orden=4, es_terminal=False),
+    EstadoPedido(codigo="EN_CAMINO",  descripcion="En camino al cliente",      orden=5, es_terminal=False),
+    EstadoPedido(codigo="ENTREGADO",  descripcion="Entregado al cliente",      orden=6, es_terminal=True),
+    EstadoPedido(codigo="CANCELADO",  descripcion="Pedido cancelado",          orden=7, es_terminal=True),
 ]
 
 FORMAS_PAGO = [
@@ -40,13 +43,13 @@ USUARIOS = [
 ]
 
 UNIDAD_MEDIDA = [
-    UnidadMedida(nombre="Kilo", simbolo="kg", tipo="Masa"),
-    UnidadMedida(nombre="Litro", simbolo="l", tipo="Volumen"),
-    UnidadMedida(nombre="Unidad", simbolo="u", tipo="Unidad"),
-    UnidadMedida(nombre="MetroCuadrado", simbolo="m2", tipo="Area"),
-    UnidadMedida(nombre="Gramo", simbolo="g", tipo="Masa"),
-    UnidadMedida(nombre="Mililitro", simbolo="ml", tipo="Volumen"),
-    UnidadMedida(nombre="Docena", simbolo="doc", tipo="Unidad"),
+    UnidadMedida(nombre="Kilo", simbolo="kg", tipo="Masa", factor_conversion=Decimal("1000")),
+    UnidadMedida(nombre="Litro", simbolo="l", tipo="Volumen", factor_conversion=Decimal("1000")),
+    UnidadMedida(nombre="Unidad", simbolo="u", tipo="Unidad", factor_conversion=Decimal("1")),
+    UnidadMedida(nombre="MetroCuadrado", simbolo="m2", tipo="Area", factor_conversion=Decimal("1")),
+    UnidadMedida(nombre="Gramo", simbolo="g", tipo="Masa", factor_conversion=Decimal("1")),
+    UnidadMedida(nombre="Mililitro", simbolo="ml", tipo="Volumen", factor_conversion=Decimal("1")),
+    UnidadMedida(nombre="Docena", simbolo="doc", tipo="Unidad", factor_conversion=Decimal("12")),
 ]
 
 def seed():
@@ -75,10 +78,9 @@ def seed():
                     apellido=u["apellido"],
                     email=u["email"],
                     password_hash=hash_password("1234"),
+                    rol_id=u["rol"]
                 )
                 session.add(usuario)
-                session.flush()
-                session.add(UsuarioRol(usuario_id=usuario.id, rol_codigo=u["rol"]))
         session.commit()
 
         for medida in UNIDAD_MEDIDA:

@@ -1,51 +1,72 @@
-from typing import List, Optional
+from decimal import Decimal
+from typing import Optional
 from sqlmodel import SQLModel
-
-from app.modules.Categoria.schema import CategoriaRead
+from app.modules.Cloudinary.schema import CloudinaryRead
 from app.modules.ProductoIngrediente.schema import ProductoIngredienteRead
-
 
 class ProductoCarrito(SQLModel):
     id: int
     cantidad: int
     personalizacion: list[int]
 
-
-class ProductoCategoriaInput(SQLModel):
+class ProductoCategoriaCreate(SQLModel):
     categoria_id: int
-    principal: bool = False
+    es_principal: bool 
+
+class ProductoCategoriaRead(SQLModel):
+    producto_id: int
+    categoria_id: int
+    es_principal: bool 
 
 
-class ProductoIngredienteInput(SQLModel):
+class ProductoIngredienteCreate(SQLModel):
     ingrediente_id: int
+    unidad_medida_id: int
     cantidad: float
-    es_removible: bool = False
+    es_removible: bool
 
+class ProductoReadReduce(SQLModel):
+    id: int
+    nombre: str
 
 class ProductoDisponibilidadUpdate(SQLModel):
     stock_cantidad: int
     disponible: bool
 
-
 class ProductoCreate(SQLModel):
     nombre: str
     precio: float
     descripcion: Optional[str] = None
-    disponible: bool = True
-    stock_cantidad: int = 0
-    imagenes_url: list[str] = []
-    categorias: list[ProductoCategoriaInput] = []
-    ingredientes: list[ProductoIngredienteInput] = []
+    es_final: bool = False
+    imagenes: list[CloudinaryRead]
+    producto_ingredientes: list[ProductoIngredienteCreate] = []
+    producto_categorias: list[ProductoCategoriaCreate] = []
 
 
-class ProductoSchema(SQLModel):
+#     export interface ProductoCreate {
+#   nombre: string;
+#   precio: number;
+#   descripcion: string | null;
+#   es_final: boolean
+#   imagenes: cloudinary[]
+#   categoria_id: number
+#   producto_ingrediente: ProductoIngredienteCreate[]
+# }
+
+class ProductoRead(SQLModel):
     id: int
     nombre: str
-    precio: float
-    descripcion: str | None = None
-    disponible: bool
+    precio: Decimal
+    descripcion: Optional[str] = None
     stock_cantidad: int
     habilitado: bool
-    imagenes_url: list[str] = []
-    categorias: list[CategoriaRead] = []
-    ingredientes: list[ProductoIngredienteRead] = []
+    es_final: bool
+    imagenes: list[CloudinaryRead] 
+    producto_categoria: list[ProductoCategoriaRead] = []
+    producto_ingrediente: list[ProductoIngredienteRead] = []
+
+class ProductoDetalles(SQLModel):
+    id: int
+    nombre: str
+    imagenes: list[CloudinaryRead] 
+

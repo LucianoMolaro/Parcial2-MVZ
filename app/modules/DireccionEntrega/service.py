@@ -6,9 +6,11 @@ from app.modules.DireccionEntrega.model import DireccionEntrega
 from app.modules.DireccionEntrega.schema import DireccionCreate
 
 
-def get_all(uow: UnitOfWork, usuario_id: int) -> List[DireccionEntrega]:
+def get_by_usuario(uow: UnitOfWork, usuario_id: int) -> List[DireccionEntrega]:
     return uow.direcciones.get_by_usuario(usuario_id)
 
+def get_total_registros_usuario(uow: UnitOfWork, usuario_id: int):
+    return uow.direcciones.get_total_registros(usuario_id)
 
 def get_by_id(uow: UnitOfWork, direccion_id: int) -> DireccionEntrega:
     d = uow.direcciones.get_habilitada(direccion_id)
@@ -20,19 +22,39 @@ def get_by_id(uow: UnitOfWork, direccion_id: int) -> DireccionEntrega:
 def create(uow: UnitOfWork, usuario_id: int, data: DireccionCreate) -> DireccionEntrega:
     with uow:
         direccion = DireccionEntrega(usuario_id=usuario_id, **data.model_dump())
-        return uow.direcciones.add(direccion)
+        uow.direcciones.add(direccion)
+
+        if(data.es_principal):
+            guardadas = uow.direcciones.get_by_usuario(direccion.usuario_id)
+            for dir in guardadas:
+                if(dir.id != direccion.id):
+                    dir.es_principal = False
+
+    return direccion
 
 
-def update(uow: UnitOfWork, direccion_id: int, usuario_id: int, data: DireccionCreate) -> DireccionEntrega:
+def update(uow: UnitOfWork, direccion_id: int, data: DireccionCreate) -> DireccionEntrega:
     with uow:
-        d = uow.direcciones.get_habilitada(direccion_id)
-        if not d:
-            raise HTTPException(status_code=404, detail="Dirección no encontrada")
-        if d.usuario_id != usuario_id:
-            raise HTTPException(status_code=403, detail="Sin permiso sobre esta dirección")
-        for field, value in data.model_dump().items():
-            setattr(d, field, value)
-        return d
+        direccion = uow._session.get(DireccionEntrega, direccion_id)
+
+        if not direccion:
+            raise HTTPException(status_code=409, detail="No se encontro la direccion a editar")
+
+        if(data.es_principal):
+            guardadas = uow.direcciones.get_by_usuario(direccion.usuario_id)
+            for dir in guardadas:
+                if(dir.id != direccion_id):
+                    dir.es_principal = False
+        
+        direccion.alias = data.alias
+        direccion.calle = data.calle
+        direccion.altura = data.altura
+        direccion.ciudad = data.ciudad
+        direccion.codigo_postal = data.codigo_postal
+        direccion.es_principal = data.es_principal
+        direccion.provincia = data.provincia
+
+    return direccion    
 
 
 def set_principal(uow: UnitOfWork, direccion_id: int, usuario_id: int) -> DireccionEntrega:
@@ -48,11 +70,10 @@ def set_principal(uow: UnitOfWork, direccion_id: int, usuario_id: int) -> Direcc
         return d
 
 
-def delete(uow: UnitOfWork, direccion_id: int, usuario_id: int) -> None:
+def delete(uow: UnitOfWork, direccion_id: int):
     with uow:
-        d = uow.direcciones.get_habilitada(direccion_id)
-        if not d:
+        direccion = uow._session.get(DireccionEntrega, direccion_id)
+        if not direccion:
             raise HTTPException(status_code=404, detail="Dirección no encontrada")
-        if d.usuario_id != usuario_id:
-            raise HTTPException(status_code=403, detail="Sin permiso sobre esta dirección")
-        uow.direcciones.softDelete(d)
+        uow.direcciones.delete(direccion)
+    return

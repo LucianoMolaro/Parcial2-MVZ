@@ -1,15 +1,17 @@
 import { CarritoState } from "../models/Carrito";
-import { detallePedido } from "../models/DetallePedido";
+import { DetallePedidoRead } from "../models/DetallePedido";
+import { ProductoRead } from "../models/Producto";
 
 
 export type CarritoAction =
-  | { type: "AGREGAR"; payload: { id: number; cantidad?: number } }
-  | { type: "INCREMENTAR"; payload: { id: number } }
-  | { type: "DECREMENTAR"; payload: { id: number } }
+  | { type: "AGREGAR"; payload: { detalle_nuevo: DetallePedidoRead } }
+  | { type: "INCREMENTAR"; payload: { index: number } }
+  | { type: "DECREMENTAR"; payload: { index: number } }
   | { type: "QUITAR_INGREDIENTE"; payload: { id: number; ingredienteId: number } }
   | { type: "RESTAURAR_INGREDIENTE"; payload: { id: number; ingredienteId: number } }
-  | { type: "ELIMINAR"; payload: { id: number } }
-  | { type: "RESETEAR" };
+  | { type: "ELIMINAR"; payload: { index: number } }
+  | { type: "RESETEAR" }
+  | { type: "ACTUALIZAR_PRODUCTO"; payload: { producto_actualizado: ProductoRead }}
 
 // ==================== localStorage ====================
 
@@ -42,8 +44,8 @@ export const carritoEstadoInicial: CarritoState = {
 
 // ==================== Helpers ====================
 
-function calcularTotalUnidades(items: detallePedido[]): number {
-  return items.reduce((acc: number, item: detallePedido) => acc + item.cantidad, 0);
+function calcularTotalUnidades(items: DetallePedidoRead[]): number {
+  return items.reduce((acc: number, item: DetallePedidoRead) => acc + item.cantidad, 0);
 }
 
 // ==================== Reducer ====================
@@ -52,66 +54,96 @@ export function carritoReducer(
   state: CarritoState,
   action: CarritoAction
 ): CarritoState {
-  let nuevosItems: detallePedido[];
+  let nuevosItems: DetallePedidoRead[];
 
   switch (action.type) {
 
     case "AGREGAR": {
-      const cantidad = action.payload.cantidad ?? 1;
-      const existe = state.items.find((i: detallePedido) => i.producto_id === action.payload.id);
+      const nuevo = action.payload.detalle_nuevo;
+
+      const existe = state.items.find(item =>
+          item.producto.id === nuevo.producto.id &&
+          item.removidos.length === nuevo.removidos.length &&
+          item.removidos.every(ingrediente =>
+              nuevo.removidos.some(
+                  otro => otro.id === ingrediente.id
+              )
+          )
+      );
 
       if (existe) {
-        nuevosItems = state.items.map((i: detallePedido) =>
-          i.producto_id === action.payload.id
-            ? { ...i, cantidad: i.cantidad + cantidad }
-            : i
-        );
+          nuevosItems = state.items.map(item =>
+              item === existe
+                  ? {
+                      ...item,
+                      cantidad: item.cantidad + nuevo.cantidad,
+                      precio: item.precio + nuevo.precio
+                  }
+                  : item
+          );
       } else {
-        nuevosItems = [
-          ...state.items,
-          { producto_id: action.payload.id, cantidad, personalizacion: [] },
-        ];
+          nuevosItems = [...state.items, nuevo];
       }
+
       break;
     }
 
     case "INCREMENTAR": {
-      nuevosItems = state.items.map((i: detallePedido) =>
-        i.producto_id === action.payload.id ? { ...i, cantidad: i.cantidad + 1 } : i
+      nuevosItems = state.items.map((item, i) =>
+        i === action.payload.index
+          ? { ...item, cantidad: item.cantidad + 1, precio: item.precio + ((item.precio/item.cantidad) * 1)}
+          : item
       );
+
       break;
     }
 
     case "DECREMENTAR": {
-      nuevosItems = state.items
-        .map((i: detallePedido) =>
-          i.producto_id === action.payload.id ? { ...i, cantidad: i.cantidad - 1 } : i
-        )
-        .filter((i: detallePedido) => i.cantidad > 0);
-      break;
-    }
-
-    case "QUITAR_INGREDIENTE": {
-      nuevosItems = state.items.map((i: detallePedido) =>
-        i.producto_id === action.payload.id && !i.personalizacion.includes(action.payload.ingredienteId)
-          ? { ...i, personalizacion: [...i.personalizacion, action.payload.ingredienteId] }
-          : i
+      nuevosItems = state.items.map((item, i) =>
+        i === action.payload.index && item.cantidad > 1
+          ? {
+              ...item,
+              cantidad: item.cantidad - 1,
+              precio: item.precio - (item.precio / item.cantidad)
+            }
+          : item
       );
-      break;
-    }
 
-    case "RESTAURAR_INGREDIENTE": {
-      nuevosItems = state.items.map((i: detallePedido) =>
-        i.producto_id === action.payload.id
-          ? { ...i, personalizacion: i.personalizacion.filter((ing: number) => ing !== action.payload.ingredienteId) }
-          : i
-      );
       break;
     }
 
     case "ELIMINAR": {
-      nuevosItems = state.items.filter((i: detallePedido) => i.producto_id !== action.payload.id);
+      nuevosItems = state.items.filter(
+        (_, i) => i !== action.payload.index
+      );
+
       break;
+    }
+
+    case "ACTUALIZAR_PRODUCTO": {
+
+    console.log(action.payload)
+    nuevosItems = state.items.map(item =>
+        item.producto.id === action.payload.producto_actualizado.id
+            ? {
+                ...item,
+                producto: action.payload.producto_actualizado,
+                precio: action.payload.producto_actualizado.precio * item.cantidad,
+            }
+            : item
+    );
+    
+
+    break;
+    }
+
+    case "RESTAURAR_INGREDIENTE": {
+      // nuevosItems = state.items.map((i: DetallePedidoRead) =>
+      //   i.producto_id === action.payload.id
+      //     ? { ...i, personalizacion: i.personalizacion.filter((ing: number) => ing !== action.payload.ingredienteId) }
+      //     : i
+      // );
+      // break;
     }
 
     case "RESETEAR":

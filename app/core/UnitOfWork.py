@@ -1,9 +1,10 @@
 from fastapi import Depends
 from sqlmodel import Session
 
+from app.modules.MovimientoStock.repository import MovimientosRepository
 from app.core.Database import get_session
 from app.modules.Categoria.repository import CategoriaRepository
-from app.modules.DetallePedido.repository import DetallePedidoRepository
+from app.modules.DetalleProducto.repository import DetalleProductoRepository
 from app.modules.DireccionEntrega.repository import DireccionEntregaRepository
 from app.modules.EstadoPedido.repository import EstadoPedidoRepository
 from app.modules.FormaPago.repository import FormaPagoRepository
@@ -38,9 +39,10 @@ class UnitOfWork:
         self.usuario_roles = UsuarioRolRepository(self._session)
         self.producto_categorias = ProductoCategoriaRepository(self._session)
         self.producto_ingredientes = ProductoIngredienteRepository(self._session)
-        self.detalles = DetallePedidoRepository(self._session)
+        self.detalles = DetalleProductoRepository(self._session)
         self.historial = HistorialEstadoPedidoRepository(self._session)
         self.pagos = PagoRepository(self._session)
+        self.movimientos = MovimientosRepository(self._session)
 
     def __enter__(self) -> "UnitOfWork":
         return self

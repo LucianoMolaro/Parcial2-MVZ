@@ -1,4 +1,5 @@
 export interface cloudinary{
+    id: number
     url: string
     public_id: string
 }

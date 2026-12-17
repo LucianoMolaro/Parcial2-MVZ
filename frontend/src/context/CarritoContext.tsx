@@ -8,27 +8,27 @@ import {
   Dispatch,
 } from "react";
 
-
-
 import { CarritoState } from "../models/Carrito";
 import { cargarDesdeStorage, CarritoAction, carritoEstadoInicial, carritoReducer, guardarEnStorage } from "../reducers/CarritoReducer";
-import { detallePedido } from "../models/DetallePedido";
+import { DetallePedidoRead } from "../models/DetallePedido";
+import { useWebSocket } from "./WebSocketContext";
+import { ProductoRead } from "../models/Producto";
 
 // ==================== Tipos del contexto ====================
 
 interface CarritoContextValue {
   state: CarritoState;
   dispatch: Dispatch<CarritoAction>;
-  agregar: (id: number, cantidad?: number) => void;
+  agregar: (detallePedido: DetallePedidoRead) => void;
   incrementar: (id: number) => void;
   decrementar: (id: number) => void;
   quitarIngrediente: (id: number, ingredienteId: number) => void;
   restaurarIngrediente: (id: number, ingredienteId: number) => void;
   eliminar: (id: number) => void;
   resetear: () => void;
-  getItem: (id: number) => detallePedido | undefined;
-  cantidadDeItem: (id: number) => number;
-  ingredienteQuitado: (id: number, ingredienteId: number) => boolean;
+  // getItem: (id: number) => DetallePedidoRead | undefined;
+  // cantidadDeItem: (id: number) => number;
+  // ingredienteQuitado: (id: number, ingredienteId: number) => boolean;
 }
 
 // ==================== Contexto ====================
@@ -40,22 +40,31 @@ const CarritoContext = createContext<CarritoContextValue | null>(null);
 export function CarritoProvider({ children }: { children: ReactNode }) {
   // Carga el estado desde localStorage al montar (si no hay nada, usa el inicial)
   const [state, dispatch] = useReducer(carritoReducer, carritoEstadoInicial, cargarDesdeStorage);
+  const { lastEvent }= useWebSocket()
+
+  useEffect(()=>{
+    console.log(lastEvent)
+    if(lastEvent?.event_type == "PRODUCTO_ACTUALIZADO"){
+      let producto_actualizado:ProductoRead = lastEvent.data 
+      dispatch({type: "ACTUALIZAR_PRODUCTO", payload: { producto_actualizado }})
+    }
+  },[lastEvent])
 
   // Persiste en localStorage cada vez que el estado cambia
   useEffect(() => {
     guardarEnStorage(state);
   }, [state]);
 
-  const agregar = useCallback((id: number, cantidad = 1) => {
-    dispatch({ type: "AGREGAR", payload: { id, cantidad } });
+  const agregar = useCallback((detalle_nuevo: DetallePedidoRead) => {
+    dispatch({ type: "AGREGAR", payload: { detalle_nuevo } });
   }, []);
 
-  const incrementar = useCallback((id: number) => {
-    dispatch({ type: "INCREMENTAR", payload: { id } });
+  const incrementar = useCallback((index: number) => {
+    dispatch({ type: "INCREMENTAR", payload: { index } });
   }, []);
 
-  const decrementar = useCallback((id: number) => {
-    dispatch({ type: "DECREMENTAR", payload: { id } });
+  const decrementar = useCallback((index: number) => {
+    dispatch({ type: "DECREMENTAR", payload: { index } });
   }, []);
 
   const quitarIngrediente = useCallback((id: number, ingredienteId: number) => {
@@ -66,29 +75,29 @@ export function CarritoProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "RESTAURAR_INGREDIENTE", payload: { id, ingredienteId } });
   }, []);
 
-  const eliminar = useCallback((id: number) => {
-    dispatch({ type: "ELIMINAR", payload: { id } });
+  const eliminar = useCallback((index: number) => {
+    dispatch({ type: "ELIMINAR", payload: { index } });
   }, []);
 
   const resetear = useCallback(() => {
     dispatch({ type: "RESETEAR" });
   }, []);
 
-  const getItem = useCallback(
-    (id: number) => state.items.find((i: detallePedido) => i.producto_id === id),
-    [state.items]
-  );
+  // const getItem = useCallback(
+  //   (id: number) => state.items.find((i: DetallePedidoRead) => i.producto_id === id),
+  //   [state.items]
+  // );
 
-  const cantidadDeItem = useCallback(
-    (id: number) => state.items.find((i: detallePedido) => i.producto_id === id)?.cantidad ?? 0,
-    [state.items]
-  );
+  // const cantidadDeItem = useCallback(
+  //   (id: number) => state.items.find((i: DetallePedidoRead) => i.producto_id === id)?.cantidad ?? 0,
+  //   [state.items]
+  // );
 
-  const ingredienteQuitado = useCallback(
-    (id: number, ingredienteId: number) =>
-      state.items.find((i: detallePedido) => i.producto_id === id)?.personalizacion.includes(ingredienteId) ?? false,
-    [state.items]
-  );
+  // const ingredienteQuitado = useCallback(
+  //   (id: number, ingredienteId: number) =>
+  //     state.items.find((i: DetallePedidoRead) => i.producto_id === id)?.personalizacion.includes(ingredienteId) ?? false,
+  //   [state.items]
+  // );
 
   return (
     <CarritoContext.Provider
@@ -102,9 +111,9 @@ export function CarritoProvider({ children }: { children: ReactNode }) {
         restaurarIngrediente,
         eliminar,
         resetear,
-        getItem,
-        cantidadDeItem,
-        ingredienteQuitado,
+        // getItem,
+        // cantidadDeItem,
+        // ingredienteQuitado,
       }}
     >
       {children}
@@ -119,3 +128,4 @@ export function useCarrito(): CarritoContextValue {
   if (!ctx) throw new Error("useCarrito debe usarse dentro de <CarritoProvider>");
   return ctx;
 }
+

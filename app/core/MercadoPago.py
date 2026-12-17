@@ -33,6 +33,7 @@ def crear_preferencia(preference_data: dict) -> dict:
 def obtener_pago(payment_id: int) -> dict:
     try:
         result = sdk.payment().get(payment_id)
+        print(result)
         return result["response"]
 
     except Exception as e:

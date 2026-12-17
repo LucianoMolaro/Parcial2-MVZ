@@ -1,44 +1,44 @@
+@import url('https://fonts.googleapis.com/css2?family=Fredoka:wdth,wght@75..125,300..700&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-@font-face {
-  font-family: 'iconsOne';
-  src: url('./assets/fonts/genericons.regular.woff2') format('woff2');
-  font-weight: normal;
-  font-style: normal;
-}
+
 @layer base {
   html, body {
-    font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+    font-family: "Fredoka", sans-serif;
+    font-optical-sizing: auto;
+    font-variation-settings:
+    "wdth" 100,
+    "wght" 400;
     -webkit-font-smoothing: antialiased; /* Suaviza los bordes pixelados en Chrome/Safari */
     -moz-osx-font-smoothing: grayscale; /* Suaviza los bordes en Firefox */
     text-rendering: optimizeLegibility;
   }
-}
-@font-face {
-  font-family: 'iconsTwo';
-  src: url('./assets/fonts/icon-works.regular.woff2') format('woff2');
-  font-weight: normal;
-  font-style: normal;
-} 
-/* Oculta la barra de desplazamiento en todos los navegadores */
-.scrollbar-hide::-webkit-scrollbar {
-  display: none; /* Safari y Chrome */
-}
+  h1 {
+    @apply text-4xl font-bold;
+  }
 
-.scrollbar-hide {
-  -ms-overflow-style: none;  /* IE y Edge */
-  scrollbar-width: none;  /* Firefox */
-}
+  h2 {
+    @apply text-2xl font-semibold;
+  }
 
-/* Quita las flechas en Chrome, Safari, Edge y Opera */
-input::-webkit-outer-spin-button,
-input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
+  h3 {
+    @apply text-xl font-semibold;
+  }
 
-/* Quita las flechas en Firefox */
-input[type=number] {
-  -moz-appearance: textfield;
+  h4 {
+    @apply text-lg font-semibold;
+  }
+
+  p {
+    @apply text-base;
+  }
+
+  label {
+    @apply text-sm font-medium;
+  }
+
+  small {
+    @apply text-xs;
+  }
 }

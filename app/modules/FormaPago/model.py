@@ -1,10 +1,4 @@
-from typing import TYPE_CHECKING, Optional
-
-from sqlmodel import Field, Relationship,  SQLModel
-
-# if TYPE_CHECKING:
-#     from app.modules.Pedido.model import Pedido
-
+from sqlmodel import Field,  SQLModel
 
 class FormaPago(SQLModel, table=True):
     codigo: str = Field(default=None, primary_key=True, max_length=20)

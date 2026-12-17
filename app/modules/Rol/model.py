@@ -1,11 +1,5 @@
-from typing import TYPE_CHECKING, List, Optional
-from sqlmodel import Field, Relationship, SQLModel
-
-if TYPE_CHECKING:
-    from app.modules.Usuario.model import Usuario
-
-from app.modules.UsuarioRol.model import UsuarioRol
-
+from typing import Optional
+from sqlmodel import Field, SQLModel
 
 class Rol(SQLModel, table=True):
     codigo: str = Field(max_length=20, primary_key=True)

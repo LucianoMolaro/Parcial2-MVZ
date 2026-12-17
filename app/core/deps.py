@@ -1,15 +1,11 @@
 from typing import Annotated, Optional
-
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
-from sqlmodel import Session, select
-
+from sqlmodel import Session
 from app.core.Database import get_session
 from app.core.Security import decode_access_token
 from app.core.UnitOfWork import UnitOfWork
-from app.modules.Usuario import service as usuarioService
 from app.modules.Usuario.model import Usuario
-from app.modules.UsuarioRol.model import UsuarioRol
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token", auto_error=False)
 
@@ -76,12 +72,8 @@ async def get_current_user_optional(
 
 
 def require_role(allowed_roles: list[str]):
-    async def role_checker(
-        current_user: Annotated[Usuario, Depends(get_current_active_user)],
-        uow: UnitOfWork = Depends(get_uow)
-        ) -> Usuario:
-        roles = uow.usuarios.get_codigos_roles(current_user.id)
-        if not any(r in allowed_roles for r in roles):
+    async def role_checker(current_user: Annotated[Usuario, Depends(get_current_active_user)]) -> Usuario:
+        if not (current_user.rol_id in allowed_roles):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Permisos insuficientes. Se requiere uno de: {allowed_roles}",

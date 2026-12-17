@@ -1,9 +1,14 @@
 from typing import TYPE_CHECKING, List, Optional
+from sqlalchemy import asc, desc
 from sqlmodel import Session, select
+from sqlalchemy.orm import selectinload
 
+from app.modules.DetalleProducto.model import DetalleProducto
+from app.modules.Filtros.model import TipoOrden
+from app.modules.EstadoPedido.model import EstadoPedido
 from app.core.Repository import Repository
 
-from app.modules.Pedido.model import Pedido
+from app.modules.Pedido.model import Pedido, PedidosFiltros
 from app.modules.Usuario.model import Usuario
 if TYPE_CHECKING:
     from app.core.UnitOfWork import UnitOfWork
@@ -12,13 +17,30 @@ class PedidoRepository(Repository[Pedido]):
     def __init__(self, session: Session) -> None:
         super().__init__(session, Pedido)
 
-    def get_all_filtrado(
-        self, usuario_id: Optional[int], offset: int, limit: int
-    ) -> List[Pedido]:
-        query = select(Pedido)
-        if usuario_id is not None:
-            query = query.where(Pedido.usuario_id == usuario_id)
-        return self._session.exec(query.offset(offset).limit(limit)).all()
+    def get_filtrados(self, filtros: PedidosFiltros) -> List[Pedido]:
+        query = select(self._model).options(
+            selectinload(self._model.detalles_producto).selectinload(DetalleProducto.removidos),
+            selectinload(self._model.direccion_entrega),
+        )
+
+        if filtros.ordenFecha == TipoOrden.antiguos:
+            query = query.order_by(asc(self._model.created_at), asc(Pedido.id))
+        
+        query = query.order_by(desc(self._model.created_at), desc(Pedido.id))
+
+        if filtros.cliente:
+            query = query.where(self._model.usuario_id == filtros.cliente)
+
+        if filtros.completados is not None:
+            query = query.join(EstadoPedido).where(EstadoPedido.es_terminal == filtros.completados)
+
+        if filtros.pagina is not None and filtros.pagina > 0:
+            limit = 15
+            offset = (filtros.pagina - 1) * limit
+            query = query.offset(offset).limit(limit)
+
+        return self._session.exec(query).all()
+
 
     def get_pedidos_usuario(self, current_user: Usuario) -> List[Pedido]:
         return self._session.exec(

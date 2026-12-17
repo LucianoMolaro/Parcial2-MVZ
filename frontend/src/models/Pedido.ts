@@ -1,31 +1,59 @@
-export interface DetallePedido {
-  pedido_id: number;
-  producto_id: number;
-  cantidad: number;
-  nombre: string;
-  precio: string;
-  subtotal: string;
-  personalizacion_nombres: string[];
-}
+import { ApiFiltros } from "./BaseApi";
+import { DetallePedidoCreate, DetalleProductoRead } from "./DetallePedido";
+import { DireccionEntregaRead } from "./DireccionEntrega";
+import { FormaPagoPedido } from "./FormaPago";
+import { Usuario, UsuarioReadReduce } from "./Usuario";
 
-export interface DireccionPedido {
-  alias: string;
-  calle1: string;
-  altura: string;
-  ciudad: string;
-}
-
-export interface Pedido {
-  id: number;
-  usuario_id: number;
+export interface PedidoCreate {
   forma_pago_codigo: string;
-  direccion: DireccionPedido | null;
-  estado_codigo: string;
-  subtotal: string;
-  costo_envio: string;
-  total: string;
+  direccion_entrega_id: number | null;
   notas: string | null;
-  created_at: string | null;
-  detalles: DetallePedido[];
-  init_point: string | null;
+  codigo_descuento: string | null
+  detalles_producto: DetallePedidoCreate[]
+}
+
+export interface PedidoRead{
+    id: number
+    usuario_id: number
+    forma_pago_codigo: string
+    direccion_entrega: DireccionEntregaRead | null 
+    estado_codigo: string
+    subtotal: number
+    costo_envio: number
+    descuento: number
+    total: number
+    notas: string | null
+    created_at: string 
+    usuario: UsuarioReadReduce
+    forma_pago: FormaPagoPedido 
+    init_point: string | null 
+}
+
+export interface PedidoCompletoRead{
+    id: number
+    usuario_id: number
+    forma_pago_codigo: string
+    direccion_entrega: DireccionEntregaRead | null 
+    estado_codigo: string
+    subtotal: number
+    costo_envio: number
+    descuento: number
+    total: number
+    notas: string | null
+    created_at: string 
+    usuario: UsuarioReadReduce
+    forma_pago: FormaPagoPedido
+    detalle_productos: DetalleProductoRead[] 
+    init_point: string | null 
+}
+
+export interface PedidoReadReduce{
+  id: number
+  created_at: string
+  usuario: UsuarioReadReduce
+}
+
+export interface PedidosFiltros extends ApiFiltros{ 
+  cliente?: number
+  completados?: boolean
 }

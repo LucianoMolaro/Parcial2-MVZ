@@ -1,6 +1,6 @@
-import { detallePedido } from "./DetallePedido";
+import { DetallePedidoRead } from "./DetallePedido";
 
 export interface CarritoState {
-  items: detallePedido[];
+  items: DetallePedidoRead[];
   totalUnidades: number;
 }

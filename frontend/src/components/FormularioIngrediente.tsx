@@ -1,291 +1,196 @@
-import React, { useEffect, useState } from 'react';
-import { IngredienteRead } from '../models/Ingrediente';
-import { UnidadMedidaRead } from '../models/UnidadMedida';
+import React, { useEffect, useMemo, useState } from 'react';
+import { IngredienteCreate, IngredienteFiltros, IngredienteRead, IngredienteUpdate } from '../models/Ingrediente';
 import { BsXLg } from 'react-icons/bs';
+import { useFeedback } from '../context/FeedbackContext';
+import { useUnidadesMedida } from '../hooks/useUnidadesMedida';
+import { useIgredienteMutations, useIngredientes } from '../hooks/useIngredientes';
+import CampoFlotante from './CampoFlotante';
+import CampoSelectFlotante, { OpcionSelect } from './CampoSelectFlotante';
+import { UnidadesMedidaFiltros } from '../models/UnidadMedida';
 
 interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
-  ingrediente?: IngredienteRead | null;
+  ingredienteEditar: IngredienteRead | null;
 }
 
-export default function ModalNuevoIngrediente({ isOpen , onClose, ingrediente }: ModalProps) {
-  // const editar = ingrediente !== undefined;
+const FORMULARIO_VACIO = {
+  nombre: "",
+  precio: "",
+  cantidad_presentacion: "",
+  unidad_medida_id: "",
+  es_alergeno: false,
+  stock_cantidad: ""
+}
 
-  const [formulario, setFormulario] = useState({
-    nombre: "",
-    precio: 0,
-    unidad_medida_id: -1,
-    es_alergeno: false,
-    stock_cantidad: 0
-  });
+type CampoError = "nombre" | "precio" | "cantidad_presentacion" | "unidad_medida_id" | "stock_cantidad";
+type FormularioType = typeof FORMULARIO_VACIO
+type Errores = Partial<Record<CampoError, string>>;
+
+export default function FormularioIngrediente({ isOpen, onClose, ingredienteEditar }: ModalProps) {
+
+  const [formulario, setFormulario] = useState<FormularioType>(FORMULARIO_VACIO);
   const [original, setOriginal] = useState<IngredienteRead | null>(null)
-  const [unidades, setUnidades] = useState<UnidadMedidaRead[]>([])
-  const [unidadesTipo, setUnidadesTipo] = useState("");
+  const { crear, editar } = useIgredienteMutations()
+  const [errores, setErrores] = useState<Errores>({})
+  const [filtros, setFiltros] = useState<UnidadesMedidaFiltros>({});
+  const [tipo, setTipo] = useState("")
+  const { unidadesMedida } = useUnidadesMedida(filtros)
+  const [guardando, setGuardando] = useState(false)
 
+  // Tipos únicos a partir de todas las unidades (ej: "peso", "volumen", "unidad")
+  const tiposMedida = useMemo(
+    () => [...new Set(unidadesMedida?.map((u) => u.tipo) ?? [])],
+    [unidadesMedida]
+  );
 
-  // const [esAlergeno, setEsAlergeno] = useState(ingrediente?.es_alergeno ?? false);
-  // const [stockCantidad, setStockCantidad] = useState<number | ''>(ingrediente?.stock_cantidad ?? '');
-
-  // const [unidadMedidaId, setUnidadMedidaId] = useState<string>(ingrediente?.unidad_medida?.id?.toString() ?? '');
-
-  // const [unidadesMedida, setUnidadesMedida] = useState<UnidadMedidaSchema[]>([]);
-  const cargar = async () => {
-    try {
-      const res = await fetch('http://localhost:8000/unidades/medida/todas', {
-        method: 'GET',
-        credentials: 'include',
-      });
-      if (!res.ok) {console.log( 'No se pudieron obtener los elementos')};
-      
-      const data = await res.json();
-      setUnidades(data);
-    } catch (err) {
-      console.error(err);
-    }
-  }
+  // Solo las unidades del tipo elegido
+  const unidadesDelTipo = useMemo(
+    () => unidadesMedida?.filter((u) => u.tipo === tipo) ?? [],
+    [unidadesMedida, tipo]
+  );
 
   useEffect(() => {
-      if (!isOpen) return;
-      cargar();
-      if (ingrediente) {
-        setOriginal(ingrediente)
-        setFormulario({
-            nombre: ingrediente.nombre,
-            precio: ingrediente.precio,
-            unidad_medida_id: ingrediente.unidad_medida.id,
-            es_alergeno: ingrediente.es_alergeno,
-            stock_cantidad: ingrediente.stock_cantidad
-        });
-      }else{
-        setOriginal(null)
-      } 
-  }, [isOpen, ingrediente]);
+    if (!isOpen) return;
 
-  // useEffect(() => {
-  //   if (ingrediente?.unidad_medida && unidadesMedida.length > 0) {
-  //     setTipoMedicion(ingrediente.unidad_medida.tipo);
-  //   }
-  // }, [ingrediente, unidadesMedida]);
+    if (!ingredienteEditar) return;
+    setFormulario({
+      nombre: ingredienteEditar.nombre,
+      precio: String(ingredienteEditar.precio),
+      es_alergeno: ingredienteEditar.es_alergeno,
+      cantidad_presentacion: String(ingredienteEditar.cantidad_presentacion),
+      stock_cantidad: String(ingredienteEditar.stock_cantidad),
+      unidad_medida_id: String(ingredienteEditar.unidad_medida.id)
+    })
 
-  // if (!isOpen) return null;
+  }, [isOpen, ingredienteEditar]);
 
-  // const unidadesFiltradas = ;
-
-  const manejarEnvio = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if(!!original){
-      if( 
-        original &&
-        original.nombre === formulario.nombre &&
-        original.precio === formulario.precio &&
-        original.unidad_medida.id === formulario.unidad_medida_id &&
-        original.es_alergeno === formulario.es_alergeno &&
-        original.stock_cantidad === formulario.stock_cantidad
-      ){
-        onClose();
-        return;
-      }else{
-        const res = await fetch(`http://localhost:8000/ingredientes/editar/${original.id}`, {
-          method: 'PUT',
-          credentials: "include",
-          headers:{
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify(formulario)
-        })
-        if(!res.ok) throw new Error("No se pudo actualizar el ingrediente")
-      }
-    }else{
-      const res = await fetch(`http://localhost:8000/ingredientes/crear`, {
-          method: 'POST',
-          credentials: "include",
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify(formulario)
-        })
-        
-        // if(!res.ok) throw new Error("No se pudo crear el ingrediente")
-      const data = await res.json();
-
-      console.log("STATUS:", res.status);
-      console.log("DATA:", data);    
+    const ingrediente: IngredienteCreate = {
+      nombre: formulario.nombre,
+      precio: Number(formulario.precio),
+      cantidad_presentacion: Number(formulario.cantidad_presentacion),
+      es_alergeno: formulario.es_alergeno,
+      unidad_medida_id: Number(formulario.unidad_medida_id)
     }
 
+    if (ingredienteEditar) await editar.mutateAsync({ ingrediente_id: ingredienteEditar.id, edicion: ingrediente })
+    else await crear.mutateAsync(ingrediente)
+
+    handleCerrar()
+  }
+
+  const handleCerrar = () => {
+    setFormulario(FORMULARIO_VACIO)
+    setErrores({})
+    setFiltros({})
+    setOriginal(null)
     onClose()
+  }
 
-    // const payload = {
-    //   nombre,
-    //   es_alergeno: esAlergeno,
-    //   stock_cantidad: Number(stockCantidad) || 0,
-    //   unidad_medida_id: Number(unidadMedidaId),
-    // };
-
-    // try {
-    //   const res = await fetch('http://localhost:8000/ingredientes/listar', {
-    //     method: 'POST',
-    //     headers: { 'Content-Type': 'application/json' },
-    //     credentials: 'include',
-    //     body: JSON.stringify(payload),
-    //   });
-    //   if (!res.ok) throw new Error('No se pudo crear el ingrediente');
-    //   onClose();
-    // } catch (err) {
-    //   console.error(err);
-    // }
-  };
-
-  // const editarIngrediente = async () => {
-
-
-
-  // };
-  if(!isOpen) return null;
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-xs" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-xs" aria-hidden="true" />
 
-      <div className="relative z-10 w-full max-w-sm space-y-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-xl font-sans antialiased">
-        <div className="flex items-start justify-between border-b border-gray-50 pb-2">
-          <h2 className="text-base font-black tracking-tight text-[#1E1E24]">
-            {original ? "Editar" : "Nuevo"} <span className="text-[#E63946]">Ingrediente</span>
+      <div className="relative bg-white rounded-3xl p-6 w-1/3 m-2">
+        <div className="flex items-start justify-between border-b border-gray-50 pb-2 mb-2">
+          <h2 className="text-lg font-black tracking-tight text-[#1E1E24]">
+            {ingredienteEditar ? "Editar" : "Nuevo"}{" "}
+            <span className="text-[#E63946]">Ingrediente</span>
           </h2>
-          <button
-            onClick={onClose}
-            aria-label="Cerrar"
-            className="cursor-pointer p-1 text-sm font-black text-gray-400 transition-colors hover:text-[#E63946]"
-          >
-            <BsXLg />
-          </button>
         </div>
-
-        <form onSubmit={manejarEnvio} className="space-y-3.5">
-
-          {/* Nombre + Precio */}
-          <div className="grid grid-cols-3 gap-3">
-            <div className="col-span-2 space-y-1">
-              <label htmlFor="nombre" className="block text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                Nombre del Ingrediente
-              </label>
-              <input
-                id="nombre"
-                type="text"
-                required
-                value={formulario.nombre}
-                onChange={(e) => setFormulario({ ...formulario, nombre: e.target.value })}
-                placeholder="Ej: Queso Cheddar, Crema de Leche"
-                className="w-full rounded-xl border border-gray-100 bg-[#FAFAFA] px-2.5 py-1.5 text-xs font-medium text-[#1E1E24] placeholder-gray-400 transition-colors focus:outline-none focus:border-[#FFB703]"
-              />
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="precio" className="block text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                Precio ($)
-              </label>
-              <input
-                id="precio"
-                type="number"
-                step="0.1"
-                required
-                value={formulario.precio}
-                onChange={(e) => setFormulario({ ...formulario, precio: Number(e.target.value) })}
-                placeholder="0.00"
-                className="w-full rounded-xl border border-gray-100 bg-[#FAFAFA] px-2.5 py-1.5 text-xs font-medium text-[#1E1E24] placeholder-gray-400 transition-colors focus:outline-none focus:border-[#FFB703]"
-              />
+        <form className="flex flex-1 flex-col gap-3" onSubmit={handleSubmit}>
+          <div className="flex w-full justify-between gap-2">
+            <CampoFlotante
+              id="ingrediente-nombre"
+              label="Nombre"
+              value={formulario.nombre}
+              onChange={(valor) => { setFormulario({ ...formulario, nombre: valor }) }}
+              className="w-3/4"
+            />
+            <div
+              className="flex shrink-0 items-center gap-1.5 rounded-full border border-gray-100 bg-[#FAFAFA] px-2.5"
+              title="Producto final: no lleva ingredientes, se carga el stock a mano"
+            >
+              <span id="label-es-principal" className="text-xs font-semibold text-gray-500">
+                alergeno
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={formulario.es_alergeno}
+                aria-labelledby="label-es-final"
+                onClick={() => setFormulario({ ...formulario, es_alergeno: !formulario.es_alergeno })}
+                className={`relative h-4 w-8 shrink-0 rounded-full transition-colors duration-200 ${formulario.es_alergeno ? "bg-[#FFB703]" : "bg-gray-300"
+                  }`}
+              >
+                <span
+                  className={`absolute left-0.5 top-0.5 h-3 w-3 rounded-full bg-white shadow-sm transition-transform duration-200 ${formulario.es_alergeno ? "translate-x-4" : "translate-x-0"
+                    }`}
+                />
+              </button>
             </div>
           </div>
-
-          {/* Medición + Unidad */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label htmlFor="tipoMedicion" className="block text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                Medición
-              </label>
-              <select
-                id="tipoMedicion"
-                required
-                value={unidadesTipo}
-                onChange={(e) => {
-                  setFormulario({ ...formulario, unidad_medida_id: -1 }),
-                    setUnidadesTipo(e.target.value);
-                }}
-                className="w-full cursor-pointer rounded-xl border border-gray-100 bg-[#FAFAFA] px-2.5 py-1.5 text-xs font-medium text-[#1E1E24] transition-colors focus:outline-none focus:border-[#FFB703] disabled:bg-gray-50 disabled:text-gray-400"
-              >
-                <option value="" disabled hidden>Selecciona...</option>
-                {Array.from(new Set(unidades.map((um) => um.tipo))).map((tipo) => (
-                  <option key={tipo} value={tipo}>{tipo}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor="unidad" className="block text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                Unidad
-              </label>
-              <select
-                id="unidad"
-                required
-                value={formulario.unidad_medida_id}
-                onChange={(e) => setFormulario({ ...formulario, unidad_medida_id: Number(e.target.value) })}
-                disabled={!unidadesTipo}
-                className="w-full cursor-pointer rounded-xl border border-gray-100 bg-[#FAFAFA] px-2.5 py-1.5 text-xs font-medium text-[#1E1E24] transition-colors focus:outline-none focus:border-[#FFB703] disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400"
-              >
-                <option value={-1} disabled hidden>Selecciona...</option>
-                {unidades.filter((uni) => uni.tipo === unidadesTipo).map((uni) => (
-                  <option key={uni.id} value={uni.id}>{uni.nombre}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Stock */}
-          <div className="space-y-1">
-            <label htmlFor="stock" className="block text-[10px] font-bold uppercase tracking-wider text-gray-400">
-              Cantidad Inicial en Stock
-            </label>
-            <input
-              id="stock"
-              type="number"
-              step="0.01"
-              required
-              value={formulario.stock_cantidad}
-              onChange={(e) => setFormulario({ ...formulario, stock_cantidad: Number(e.target.value) })}
-              placeholder="0.00"
-              className="w-full rounded-xl border border-gray-100 bg-[#FAFAFA] px-2.5 py-1.5 text-xs font-medium text-[#1E1E24] focus:outline-none focus:border-[#FFB703]"
+          <div className="flex w-full justify-between gap-2">
+            <CampoFlotante
+              id="ingrediente-unidad-venta"
+              label="Unidad de venta"
+              value={formulario.cantidad_presentacion}
+              onChange={(valor) => { setFormulario({ ...formulario, cantidad_presentacion: valor }) }}
+              className='w-2/3'
+            />
+            <CampoFlotante
+              id="ingrediente-precio"
+              label="Precio total"
+              value={formulario.precio}
+              onChange={(valor) => { setFormulario({ ...formulario, precio: valor }) }}
+              className="w-1/3"
             />
           </div>
+          <div className="flex w-full justify-between gap-2">
+            <CampoSelectFlotante
+              id="unidad-tipo"
+              label="Tipo de medida"
+              value={tipo}
+              onChange={(valor) => {
+                setTipo(valor);
+                setFormulario({ ...formulario, unidad_medida_id: "" });
+              }}
+              className="w-3/4"
+              opciones={tiposMedida.map((t) => ({ valor: t, texto: t }))}
+            />
 
-          {/* Es alergeno */}
-          <div className="flex select-none items-center space-x-2 pt-0.5">
-            <label className="relative flex cursor-pointer items-center">
-              <input
-                type="checkbox"
-                checked={formulario.es_alergeno}
-                onChange={(e) => setFormulario({ ...formulario, es_alergeno: e.target.checked })}
-                className="peer sr-only"
-              />
-              <div className="peer h-4 w-7 rounded-full bg-gray-200 after:absolute after:left-[2px] after:top-[2px] after:h-3 after:w-3 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-[#FFB703] peer-checked:after:translate-x-full peer-focus:outline-none"></div>
-            </label>
-            <span className="text-[11px] font-bold text-[#1E1E24]">Es alergeno?</span>
+            <CampoSelectFlotante
+              id="unidad-medida"
+              label="Unidad"
+              value={formulario.unidad_medida_id}
+              onChange={(valor) =>
+                setFormulario({...formulario, unidad_medida_id: valor})
+              }
+              disabled={!tipo}
+              className="w-1/4"
+              opciones={unidadesDelTipo.map((u) => ({ valor: u.id, texto: u.nombre }))}
+            />
           </div>
-
-          {/* Botones de Acción */}
-          <div className="flex items-center space-x-2 pt-2">
+          <div className="flex w-full gap-2">
             <button
               type="button"
-              onClick={onClose}
-              className="w-1/3 cursor-pointer rounded-xl border border-gray-100 bg-gray-50 py-2 text-center text-xs font-bold text-[#1E1E24] transition-all hover:bg-gray-100"
+              onClick={handleCerrar}
+              disabled={guardando}
+              className="rounded-full border border-gray-200 px-4 py-1 text-sm font-semibold disabled:opacity-50 w-1/2 hover:bg-gray-100 transition-colors"
             >
               Cancelar
             </button>
-
             <button
               type="submit"
-              className="w-2/3 cursor-pointer rounded-xl bg-[#E63946] py-2 text-center text-xs font-extrabold uppercase tracking-wider text-white shadow-xs transition-all hover:bg-opacity-95 focus:outline-none active:scale-98"
+              disabled={guardando}
+              className="rounded-full bg-[#E63946] px-4 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-[#e64e5b] disabled:opacity-50 w-1/2"
             >
-              {original ? "Guardar" : "Crear"}
+              {guardando ? "Guardando..." : "Guardar"}
             </button>
           </div>
         </form>

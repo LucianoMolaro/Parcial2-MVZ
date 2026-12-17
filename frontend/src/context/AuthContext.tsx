@@ -1,61 +1,50 @@
-import { createContext, ReactNode, useContext, useEffect, useState } from "react";
+import { createContext, ReactNode, useContext, useEffect } from "react";
 import { AuthContextType } from "../models/Auth";
-import { Usuario } from "../models/Usuario";
+import { UsuarioLogin } from "../models/Usuario";
+import { useFeedback } from "./FeedbackContext";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ingresarUsuario, obtenerUsuario, salirUsuario } from "../services/usuariosApi";
+import { useNavigate } from "react-router-dom";
 
 const AuthUserContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
-    const cached = localStorage.getItem('auth_user');
-    const [user, setUserState] = useState<Usuario | null>(cached ? JSON.parse(cached) : null);
-    const [loading, setLoading] = useState(true);
 
-    const setUser = (u: Usuario | null) => {
-        if (u) localStorage.setItem('auth_user', JSON.stringify(u));
-        else localStorage.removeItem('auth_user');
-        setUserState(u);
-    };
+    const queryClient = useQueryClient()
+    const { modal, toast } = useFeedback()
+    const navigate = useNavigate()
 
-    useEffect(() => {
-        const cargarUsuario = async () => {
-            try {
-                const res = await fetch("http://localhost:8000/auth/me", { credentials: "include" });
-                if (res.ok) {
-                    const data: Usuario = await res.json();
-                    setUser(data);
-                } else {
-                    setUser(null);
-                }
-            } finally {
-                setLoading(false);
-            }
-        };
-        cargarUsuario();
-    }, []);
+    const { data: user , isPending} = useQuery({
+        queryKey: ['usuario'],
+        queryFn: obtenerUsuario,
+        retry: false
+    })
 
-    const login = async (username: string, password: string) => {
-        const res = await fetch("http://localhost:8000/auth/login", {
-            method: "POST",
-            credentials: "include",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ username, password}),
-        });
-        if (!res.ok) throw new Error("Error login");
-        const data: Usuario = await res.json();
-        setUser(data);
-    };
+    const login = useMutation({
+        mutationFn: (user: UsuarioLogin) => ingresarUsuario(user),
+        onSuccess: ( usuario ) => {
+            queryClient.setQueryData(['usuario'], usuario)
+            toast(`Sesion iniciada correctamente: ${usuario.nombre}`, "success")
+            navigate('/admin/categorias')
+        },
+        onError: (error) => {
+            modal(error.message, "Error", "error");
+        },
+    })
 
-    const logout = async () => {
-        const res = await fetch("http://localhost:8000/auth/logout", {
-            method: "POST",
-            credentials: "include",
-        });
-        if (!res.ok) throw new Error("Error al salir");
-        setUser(null);
-
-    };
+    const logout = useMutation({
+        mutationFn: salirUsuario,
+        onSuccess: ()=>{
+            queryClient.setQueryData(['usuario'], null)
+            toast(`Sesion cerrada correctamente`, "success")
+        },
+        onError: (error) => {
+            modal(error.message, "Error de servidor", "error");
+        },
+    })
 
   return (
-    <AuthUserContext.Provider value={{ user, setUser, login, loading, logout }}>
+    <AuthUserContext.Provider value={{ user, login: login.mutateAsync , logout: logout.mutateAsync , isPending}}>
       {children}
     </AuthUserContext.Provider>
   );

@@ -14,18 +14,23 @@ export interface filtrosItems{
 export const menuitems: menuItems[] = [
         {
             label: "Dashboard",
-            path: "/admin/dashboard",
+            path: "admin/dashboard",
             roles: ["ADMIN"]
         },
         {
             label: "Usuarios",
-            path: "/admin/usuarios",
+            path: "admin/usuarios",
             roles: ["ADMIN"]
         },
         {
             label: "Productos",
-            path: "/admin/productos",
+            path: "admin/productos",
             roles: ["ADMIN"]
+        },
+                {
+            label: "Historial de movimientos",
+            path: "movimientos/historial",
+            roles: ["ADMIN", "STOCK"]
         },
         {
             label: "Catalogo",
@@ -54,15 +59,16 @@ export const menuitems: menuItems[] = [
         },
         {
             label: "Ingredientes",
-            path: "/admin/ingredientes",
+            path: "admin/ingredientes",
             roles: ["ADMIN"]
         },
         {
             label: "Categorias",
-            path: "/admin/categorias",
+            path: "admin/categorias",
             roles: ["ADMIN"]
         }
     ]
+
 
 export const filtroitems: filtrosItems[] = [
         {

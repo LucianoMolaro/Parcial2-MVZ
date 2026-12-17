@@ -1,9 +1,9 @@
-import { Usuario } from "./Usuario";
+import { UseMutateAsyncFunction, UseMutateFunction } from "@tanstack/react-query";
+import { Usuario, UsuarioLogin } from "./Usuario";
 
 export interface AuthContextType {
-  user: Usuario | null;
-  loading: boolean;
-  setUser: (user: Usuario | null) => void;
-  login: (username: string, password: string) => Promise<void>;
-  logout: ()=>Promise<void>;
+  user: Usuario | null | undefined
+  login: UseMutateFunction<Usuario, Error, UsuarioLogin, unknown>
+  logout: UseMutateAsyncFunction<any, Error, void, unknown>
+  isPending: boolean
 };

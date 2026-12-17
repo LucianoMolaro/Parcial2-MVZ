@@ -1,27 +1,31 @@
 import { Navigate } from 'react-router-dom'
 import { useAuthUser } from './context/AuthContext'
 import { ReactNode } from 'react'
+import { useFeedback } from './context/FeedbackContext'
 interface Prop{
   children: ReactNode
-  rol?: string[] 
+  rol: string[] 
 }
 
 
 export default function PrivateRoute({ children, rol }: Prop) {
-    const { user } = useAuthUser()
-    const rolesPermitidos = rol;
+  const { user , isPending} = useAuthUser()
+  const { modal } = useFeedback()
+  console.log("PRIVATE RENDER:", user);
 
-    const tieneRol = user?.roles.some(r =>
-      rolesPermitidos?.includes(r.codigo)
-    );
+  if(isPending){
+    return null
+  }
 
   if (!user) {
     return <Navigate to="/login" />
   }
 
+  const rolesPermitidos = rol;
+  const tieneRol = rolesPermitidos.includes(user.rol.codigo)
 
   if (rol && !tieneRol) {
-    alert("No tienes permiso para ingresar a esta pagina")
+    modal("No tienes permiso para ingresar a esta pagina", "Permiso insuficiente", "error")
     return <Navigate to="/" />
   }
 

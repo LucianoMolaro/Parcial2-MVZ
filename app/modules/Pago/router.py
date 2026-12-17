@@ -33,9 +33,8 @@ def _verify_mp_signature(x_signature: str, x_request_id: str, data_id: str) -> b
 async def crear_pago(
     request: Request,
     uow: UnitOfWork = Depends(get_uow),
-    # current_user = Depends(get_current_active_user)
 ):
-    return pago_service.crear_pago(uow, request)
+    return await pago_service.crear_pago(uow, request)
 
 @router.post("/preferencia/{pedido_id}", response_model=PreferenciaRead)
 def crear_preferencia(

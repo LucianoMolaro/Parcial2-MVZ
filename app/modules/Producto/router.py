@@ -1,32 +1,22 @@
-from typing import Optional
-from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
-
-from app.core.deps import get_current_active_user, get_current_user_optional, get_uow, require_role
+from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, status
+from app.modules.Producto.model import ProductoFiltros
+from app.core.deps import get_current_active_user, get_uow, require_role
 from app.core.UnitOfWork import UnitOfWork
 from app.core.Cloudinary import upload_image_to_cloud
-from app.modules.Producto.schema import ProductoCreate, ProductoDisponibilidadUpdate, ProductoSchema
+from app.modules.Producto.schema import ProductoCreate, ProductoDisponibilidadUpdate, ProductoRead
 from app.modules.Producto import service as producto_service
-from app.modules.Usuario.model import Usuario
 
 router = APIRouter(prefix="/productos", tags=["Productos"])
 
-ROLES_ADMIN = {"ADMIN", "STOCK"}  # ajustá esto si ya tenés esta constante definida en otro lado
-
-
-@router.get("/", response_model=list[ProductoSchema])
-def listar_productos(
-    page: int = 1,
-    uow: UnitOfWork = Depends(get_uow),
-    current_user: Optional[Usuario] = Depends(get_current_user_optional),
+@router.get("/filtrados", response_model=list[ProductoRead])
+def get_filtradas(
+    filtros: ProductoFiltros = Depends(),
+    uow: UnitOfWork = Depends(get_uow)
 ):
-    es_admin = False
-    if current_user:
-        roles = uow.usuarios.get_codigos_roles(current_user.id)
-        es_admin = bool(ROLES_ADMIN.intersection(roles))
-    return producto_service.get_productos(uow, es_admin, page)
+    return producto_service.get_filtrados(uow, filtros)
 
 
-@router.get("/{producto_id}", response_model=ProductoSchema)
+@router.get("/{producto_id}", response_model=ProductoRead)
 def obtener_producto(
     producto_id: int,
     uow: UnitOfWork = Depends(get_uow),
@@ -35,26 +25,32 @@ def obtener_producto(
     return producto_service.get_by_id(uow, producto_id)
 
 
-@router.post("/", response_model=ProductoSchema, status_code=201)
-def crear_producto(
+@router.post("/crear", response_model=ProductoRead, status_code=status.HTTP_201_CREATED)
+async def crear_producto(
     datos: ProductoCreate,
     uow: UnitOfWork = Depends(get_uow),
     _=Depends(require_role(["ADMIN", "STOCK"])),
 ):
-    return producto_service.create(uow, datos)
+    return await producto_service.create(uow, datos)
+
+@router.get("/registros-cantidad", status_code=status.HTTP_200_OK)
+def registros_totales_count(
+    uow: UnitOfWork = Depends(get_uow)
+) -> int:
+    return uow.productos.get_total_registros()
 
 
-@router.put("/{producto_id}", response_model=ProductoSchema)
-def editar_producto(
+@router.put("/editar/{producto_id}", response_model=ProductoRead)
+async def editar_producto(
     producto_id: int,
     datos: ProductoCreate,
     uow: UnitOfWork = Depends(get_uow),
     _=Depends(require_role(["ADMIN", "STOCK"])),
 ):
-    return producto_service.update(uow, producto_id, datos)
+    return await producto_service.update(uow, producto_id, datos)
 
 
-@router.patch("/{producto_id}/disponibilidad", response_model=ProductoSchema)
+@router.patch("/{producto_id}/disponibilidad", response_model=ProductoRead)
 def actualizar_disponibilidad(
     producto_id: int,
     datos: ProductoDisponibilidadUpdate,
@@ -64,16 +60,16 @@ def actualizar_disponibilidad(
     return producto_service.update_disponibilidad(uow, producto_id, datos)
 
 
-@router.patch("/{producto_id}/reactivar", response_model=ProductoSchema)
-def reactivar_producto(
+@router.patch("/{producto_id}/reactivar", response_model=ProductoRead)
+async def reactivar_producto(
     producto_id: int,
     uow: UnitOfWork = Depends(get_uow),
     _=Depends(require_role(["ADMIN", "STOCK"])),
 ):
-    return producto_service.reactivar(uow, producto_id)
+    return await producto_service.reactivar(uow, producto_id)
 
 
-@router.post("/{producto_id}/imagen", response_model=ProductoSchema)
+@router.post("/{producto_id}/imagen", response_model=ProductoRead)
 async def subir_imagen_producto(
     producto_id: int,
     imagen: UploadFile = File(...),

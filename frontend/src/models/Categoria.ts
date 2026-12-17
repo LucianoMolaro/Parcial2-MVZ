@@ -1,3 +1,4 @@
+import { ApiFiltros } from "./BaseApi";
 import { cloudinary } from "./Cloudinary";
 
 export interface CategoriaCreate {
@@ -14,6 +15,16 @@ export interface CategoriaRead {
   habilitado: boolean
   cloudinary: cloudinary;
   parent_id: number | null
-  subcategorias: CategoriaRead[]
+  // subcategorias: CategoriaRead[]
 }
 
+export interface CategoriaFiltros extends ApiFiltros{
+  parent_id?: number
+}
+
+export interface CategoriaBreadcrum{
+  id: number;
+  nombre: string
+}
+
+  

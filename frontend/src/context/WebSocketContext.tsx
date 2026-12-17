@@ -10,9 +10,14 @@ import {
   useEffect,
   useState,
   ReactNode,
+  useRef,
 } from "react";
-import { WsContextType, WsEvent } from "../models/WebSockets";
+import { estados, WsContextType, WsEvent } from "../models/WebSockets";
 import { useAuthUser } from "./AuthContext";
+import { v4 as uuidv4 } from 'uuid';
+import { Usuario } from "../models/Usuario";
+import { useQueryClient } from "@tanstack/react-query";
+
 
 const WsContext = createContext<WsContextType | null>(null);
 
@@ -27,175 +32,72 @@ const WsContext = createContext<WsContextType | null>(null);
 //   maxReconnectAttempts?: number;
 // }
 
+
 export function WebSocketProvider({ children }: { children: ReactNode }){
 
   const { user } = useAuthUser()
+  const queryClient = useQueryClient()
   const[lastEvent,setLastEvent]=useState<WsEvent | null>(null)
-  // const isManuallyClosed = useRef(false);
-
-
-  // ==================== Envío ====================
-
-  // const send = useCallback((eventType: string, data?: unknown) => {
-  //   if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
-  //     console.warn("[WsProvider] No hay conexión activa para enviar el evento:", eventType);
-  //     return;
-  //   }
-  //   wsRef.current.send(JSON.stringify({
-  //     event_type: eventType,
-  //     data,
-  //     sender_id: clientIdRef.current ?? undefined,
-  //     timestamp: new Date().toISOString(),
-  //   }));
-  // }, []);
-
-  // ==================== Salas ====================
-
-  // const joinRoom = useCallback((room: string) => {
-  //   send("join_room", { room });
-  //   setRooms((prev) => new Set(prev).add(room));
-  // }, [send]);
-
-  // const leaveRoom = useCallback((room: string) => {
-  //   send("leave_room", { room });
-  //   setRooms((prev) => {
-  //     const next = new Set(prev);
-  //     next.delete(room);
-  //     return next;
-  //   });
-  // }, [send]);
-
-  // ==================== Handlers ====================
-
-  // const onEvent = useCallback((eventType: string, handler: EventHandler): (() => void) => {
-  //   if (!eventHandlersRef.current.has(eventType)) {
-  //     eventHandlersRef.current.set(eventType, new Set());
-  //   }
-  //   eventHandlersRef.current.get(eventType)!.add(handler);
-  //   return () => eventHandlersRef.current.get(eventType)?.delete(handler);
-  // }, []);
-
-  // const onConnection = useCallback((handler: ConnectionHandler): (() => void) => {
-  //   connectionHandlersRef.current.add(handler);
-  //   return () => connectionHandlersRef.current.delete(handler);
-  // }, []);
-
-  // const onDisconnection = useCallback((handler: DisconnectionHandler): (() => void) => {
-  //   disconnectionHandlersRef.current.add(handler);
-  //   return () => disconnectionHandlersRef.current.delete(handler);
-  // }, []);
-
-  // ==================== Procesamiento de mensajes ====================
-
-  // const handleMessage = useCallback((raw: string) => {
-  //   let event: WsEvent;
-  //   try {
-  //     event = JSON.parse(raw) as WsEvent;
-  //   } catch {
-  //     console.error("[WsProvider] Error parseando mensaje:", raw);
-  //     return;
-  //   }
-
-  //   eventHandlersRef.current.get(event.event_type)?.forEach((h) => {
-  //     try { h(event); } catch (err) { console.error(`[WsProvider] Error en handler de '${event.event_type}':`, err); }
-  //   });
-
-  //   // Wildcard: escucha todos los eventos
-  //   eventHandlersRef.current.get("*")?.forEach((h) => {
-  //     try { h(event); } catch (err) { console.error("[WsProvider] Error en handler wildcard:", err); }
-  //   });
-  // }, []);
-
-  // ==================== Conexión ====================
-
-  // const connectInternal = useCallback((url: string, id: string) => {
-  //   if (wsRef.current) wsRef.current.close();
-
-  //   setStatus("connecting");
-  //   setLastError(null);
-
-  //   const ws = new WebSocket(url);
-  //   wsRef.current = ws;
-
-  //   ws.onopen = () => {
-  //     reconnectAttemptsRef.current = 0;
-  //     setStatus("connected");
-  //     setClientId(id);
-  //     connectionHandlersRef.current.forEach((h) => {
-  //       try { h(); } catch (err) { console.error("[WsProvider] Error en handler de conexión:", err); }
-  //     });
-  //   };
-
-  //   ws.onmessage = (ev) => handleMessage(ev.data as string);
-
-  //   ws.onerror = (ev) => {
-  //     console.error("[WsProvider] WebSocket error:", ev);
-  //     setLastError("Error en la conexión WebSocket");
-  //     setStatus("error");
-  //   };
-
-  //   ws.onclose = () => {
-  //     setStatus("disconnected");
-  //     setClientId(null);
-  //     setRooms(new Set());
-
-  //     disconnectionHandlersRef.current.forEach((h) => {
-  //       try { h(); } catch (err) { console.error("[WsProvider] Error en handler de desconexión:", err); }
-  //     });
-
-  //     if (
-  //       !isManuallyClosed.current &&
-  //       reconnect &&
-  //       (maxReconnectAttempts === -1 || reconnectAttemptsRef.current < maxReconnectAttempts)
-  //     ) {
-  //       reconnectAttemptsRef.current += 1;
-  //       console.info(`[WsProvider] Reconectando en ${reconnectDelay}ms... (intento ${reconnectAttemptsRef.current})`);
-  //       reconnectTimerRef.current = setTimeout(() => {
-  //         connectInternal(urlRef.current!, clientIdRef.current!);
-  //       }, reconnectDelay);
-  //     }
-  //   };
-  // }, [handleMessage, reconnect, reconnectDelay, maxReconnectAttempts]);
-
-  // const connect = useCallback((url: string, id: string) => {
-  //   isManuallyClosed.current = false;
-  //   urlRef.current = url;
-  //   clientIdRef.current = id;
-  //   connectInternal(url, id);
-  // }, [connectInternal]);
-
-  // const disconnect = useCallback(() => {
-  //   isManuallyClosed.current = true;
-  //   if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
-  //   wsRef.current?.close();
-  // }, []);
+  const [estadoWs, setEstadoWs] = useState(estados.DESCONECTADO)  
+  const wsRef = useRef<WebSocket | null>(null)
 
   // ==================== Auto-connect ====================
 
-  useEffect(() => {
-    if(!user) return;
-    
-    const ws = new WebSocket("ws://localhost:8000/ws/conectar")
 
-        ws.onopen = () => {
-          console.log("🟢 WebSocket conectado");
-        };
-
-        ws.onmessage = (event) => {
-          const message = JSON.parse(event.data)
-          setLastEvent(message)
-        }
-
-        ws.onclose = () => {
-          console.log("WS cerrado")
-        }
-
-        return () => {
-          ws.close()
+  useEffect(()=>{
+    if (lastEvent?.event_type.startsWith("PRODUCTO")){
+      queryClient.invalidateQueries({queryKey: ["productos"]})
     }
-    }, [user])
+    else if (lastEvent?.event_type.startsWith("PEDIDO")){
+      queryClient.invalidateQueries({queryKey: ["pedidos"]})
+    }
+    else if (lastEvent?.event_type.startsWith("INGREDIENTE")){
+      queryClient.invalidateQueries({queryKey: ["ingredientes"]})
+    }
+    else if (lastEvent?.event_type.startsWith("CATEGORIA")){
+      queryClient.invalidateQueries({queryKey: ["categorias"]})
+    }
+    
+  }, [lastEvent])
 
-  return <WsContext.Provider value={{ lastEvent }}>{children}</WsContext.Provider>;
+  useEffect(() => {
+    if (!user) return;
+    const uuid = uuidv4();
+
+    const ws = new WebSocket(
+      `ws://localhost:8000/ws/conectar?user_id=${user.id}&connection_id=${uuid}`
+    );
+    wsRef.current = ws
+
+    ws.onopen = () => {
+      console.log("CONECTADO")
+      setEstadoWs(estados.CONECTADO);
+    };
+
+    ws.onmessage = (event) => {
+      const message: WsEvent = JSON.parse(event.data);
+      console.log("mensaje", message)
+      setLastEvent(message);
+    };
+
+    ws.onclose = () => {
+      setEstadoWs(estados.DESCONECTADO);
+    };
+
+    return () => {
+      console.log("CERRANDO:", uuid);
+      ws.close();
+    };
+  }, [user]);
+
+  const send = (mensaje: object) => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify(mensaje));
+    }
+  };
+
+
+  return <WsContext.Provider value={{ lastEvent, estadoWs , send }}>{children}</WsContext.Provider>;
 }
 
 // ==================== Hook principal ====================

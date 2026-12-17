@@ -1,16 +1,24 @@
 from decimal import Decimal
 from typing import List, Optional
-
-from fastapi import HTTPException
-
+from fastapi import HTTPException, status
+from app.modules.Producto.utils import actualizarStockProductos
+from app.modules.MovimientoStock.schema import TipoMovimiento
+from app.modules.MovimientoStock.model import MovimientoStock
+from app.modules.Usuario.model import Usuario
+from app.modules.Pedido.utils import calcularConsumoPedido, normalizar_consumos, simplificarDetalles
+from app.modules.Producto.model import Producto
+from app.modules.FormaPago.model import FormaPago
+from app.modules.DireccionEntrega.model import DireccionEntrega
 from app.core.MercadoPago import crear_preferencia
 from app.core.UnitOfWork import UnitOfWork
 from app.core.WsManager import ws_manager
 from app.core.Config import settings
-from app.modules.DetallePedido.model import DetallePedido
+from app.modules.DetalleProducto.model import DetalleProducto
+from app.modules.DetalleProducto import service as detalle_producto_service
+from app.modules.MovimientoStock import service as movimientos_service 
 from app.modules.HistorialEstadoPedido.model import HistorialEstadoPedido
-from app.modules.Pedido.model import Pedido
-from app.modules.Pedido.schema import FormaPago, PedidoCambiarEstado, PedidoCreate
+from app.modules.Pedido.model import Pedido, PedidosFiltros
+from app.modules.Pedido.schema import PedidoCambiarEstado, PedidoCreate, PedidoRead
 
 
 def get_all(uow: UnitOfWork) -> List[Pedido]:
@@ -23,96 +31,104 @@ def get_by_id(uow: UnitOfWork, pedido_id: int) -> Pedido:
         raise HTTPException(status_code=404, detail="Pedido no encontrado")
     return pedido
 
-
-TRANSICIONES: dict[str, list[str]] = {
-    "PENDIENTE":  ["CONFIRMADO", "CANCELADO"],
-    "CONFIRMADO": ["EN_PREP",    "CANCELADO"],
-    "EN_PREP":    ["EN_CAMINO",  "CANCELADO"],
-    "EN_CAMINO":  ["ENTREGADO",  "CANCELADO"],
+DESCUENTOS = {
+    "BIENVENIDO10": 10,
+    "PEDIDO15": 15,
+    "PROMO20": 20
 }
 
-CANCELACION_CLIENT = {"PENDIENTE", "CONFIRMADO"}
-
-
 async def crear_pedido(uow: UnitOfWork, data: PedidoCreate, usuario_id: int) -> tuple[Pedido, Optional[str]]:
-    direccion_id: Optional[int] = None
+    
+    if data.direccion_entrega_id:
+        direccion = uow._session.get(DireccionEntrega, data.direccion_entrega_id)
 
-    if data.direccion is not None:
-        direccion = uow.direcciones.get_by_id(data.direccion)
-        if direccion is None or direccion.usuario_id != usuario_id:
-            raise HTTPException(status_code=404, detail="Dirección inválida.")
-        direccion_id = direccion.id
-    elif data.forma_pago != FormaPago.EFECTIVO:
-        # Sin dirección = retiro en el local, y el retiro solo admite efectivo.
-        raise HTTPException(status_code=400, detail="El retiro en el local solo admite pago en efectivo.")
+        if not direccion:
+            raise HTTPException(status_code=404, detail="La direccion ingresada no es válida.")
 
-    producto_ids = [p.id for p in data.productos]
-    productos = {p.id: p for p in uow.productos.get_by_ids(producto_ids)}
+    forma_pago = uow._session.get(FormaPago, data.forma_pago_codigo)
+    if not forma_pago:
+        raise HTTPException(status_code=404, detail="La forma de pago ingresada no es válida.")
 
     with uow:
+        consumos_ingredientes = calcularConsumoPedido(uow, data.detalles_producto)
+
+        ingrediente_ids = {consumo.ingrediente_id for consumo in consumos_ingredientes}
+
+        ingredientes_utilizados = uow.ingredientes.get_in_ids(ingrediente_ids)
+        unidades_medida = uow.unidades_medida.get_all()
+
+        consumos_normalizados = normalizar_consumos(ingredientes_utilizados, unidades_medida, consumos_ingredientes)
+
+        simplificados = simplificarDetalles(data.detalles_producto)
+        productos_ids = {prod.producto_id for prod in simplificados}
+
+        productos = uow.productos.get_by_ids(productos_ids)
+
+        productos_finales_ids = {
+            producto.id for producto in productos
+            if producto.es_final
+        }
+
+        productos_actualizar_ids = {
+            producto.id for producto in productos
+            if not producto.es_final
+        }
+
+        productos_actualizar = uow.productos.get_by_ids(productos_actualizar_ids)
+
+        detalle_productos_finales = [
+            detalle for detalle in simplificados
+            if detalle.producto_id in productos_finales_ids
+        ]
+
+        
+        detalle_producto_service.validar_stock_disponible(uow, detalle_productos_finales)
+
+        productos_dict = {producto.id: producto for producto in productos}
+
+        subtotal = sum(
+            productos_dict[detalle.producto_id].precio * detalle.cantidad
+            for detalle in simplificados
+        )
+
+        porcentaje = DESCUENTOS.get(
+            data.codigo_descuento.strip().upper()
+        ) if data.codigo_descuento else Decimal("0")
+
+        descuento = subtotal * porcentaje / Decimal("100")
+
+        costo_envio = Decimal("1500")
+
+        total = subtotal - descuento + costo_envio
+
         pedido = Pedido(
             usuario_id=usuario_id,
-            direccion_entrega_id=direccion_id,
-            forma_pago_codigo=data.forma_pago.value,
+            direccion_entrega_id=data.direccion_entrega_id,
+            forma_pago_codigo=data.forma_pago_codigo,
             estado_codigo="PENDIENTE",
-            subtotal=Decimal("0"),
-            descuento=Decimal("0"),
-            costo_envio=Decimal("0"),
-            total=Decimal("0"),
+            subtotal=subtotal,
+            descuento=descuento,
+            costo_envio=costo_envio,
+            total=total,
         )
         uow.pedidos.add(pedido)
 
-        subtotal = Decimal("0")
+        movimientos_service.registrar_movimiento_pedido(uow, consumos_normalizados, detalle_productos_finales, pedido.id)
 
-        for item in data.productos:
-            producto = productos.get(item.id)
-            if producto is None:
-                raise HTTPException(status_code=404, detail=f"Producto {item.id} inexistente.")
-            if not producto.habilitado:
-                raise HTTPException(status_code=400, detail=f"{producto.nombre} no está disponible.")
-            if producto.stock_cantidad < item.cantidad:
-                raise HTTPException(status_code=400, detail=f"No hay stock suficiente de {producto.nombre}.")
+        detalles_nuevos: list[DetalleProducto] = []
+        for item in data.detalles_producto:
+            nuevo = detalle_producto_service.crear_detalle(uow, item, pedido.id)
+            detalles_nuevos.append(nuevo)
+        
+        pedido.detalles_producto.extend(detalles_nuevos)
 
-            # Solo se puede "sacar" un ingrediente si es removible y pertenece al producto
-            removibles_validos = {
-                rel.ingrediente_id for rel in producto.producto_ingrediente if rel.es_removible
-            }
-            personalizacion_ids = [i for i in item.personalizacion if i in removibles_validos]
-            personalizacion_nombres = [
-                rel.ingrediente.nombre
-                for rel in producto.producto_ingrediente
-                if rel.ingrediente_id in personalizacion_ids
-            ]
+        pedido.historial.append(HistorialEstadoPedido(
+            usuario_id=usuario_id,
+            estado_desde_id=pedido.estado_pedido.codigo,
+            estado_hacia_id="CONFIRMADO"
+        ))
 
-            detalle = DetallePedido(
-                pedido_id=pedido.id,
-                producto_id=producto.id,
-                cantidad=item.cantidad,
-                nombre=producto.nombre,
-                precio=Decimal(str(producto.precio)),
-                subtotal=Decimal(str(producto.precio)) * item.cantidad,
-                personalizacion=personalizacion_ids,
-                personalizacion_nombres=personalizacion_nombres,
-            )
-            pedido.detalles.append(detalle)
-
-            producto.stock_cantidad -= item.cantidad
-
-            # Descuenta stock de cada ingrediente usado, salvo el que se sacó
-            for rel in producto.producto_ingrediente:
-                if rel.ingrediente_id in personalizacion_ids:
-                    continue
-                rel.ingrediente.stock_cantidad -= float(rel.cantidad) * item.cantidad
-
-            subtotal += detalle.subtotal
-
-        descuento = Decimal("2.50") if subtotal > 15 else Decimal("0")
-        costo_envio = Decimal("1.99") if (direccion_id is not None and subtotal > 0) else Decimal("0")
-
-        pedido.subtotal = subtotal
-        pedido.descuento = descuento
-        pedido.costo_envio = costo_envio
-        pedido.total = subtotal - descuento + costo_envio
+        actualizarStockProductos(productos_actualizar)
 
     await ws_manager.broadcast(
         {
@@ -121,18 +137,18 @@ async def crear_pedido(uow: UnitOfWork, data: PedidoCreate, usuario_id: int) -> 
             "estado_codigo": pedido.estado_codigo,
             "total": float(pedido.total),
         },
-        "pedido_nuevo",
+        "PEDIDO_NUEVO",
     )
 
     init_point = None
-    if data.forma_pago == FormaPago.MERCADO_PAGO:
+    if forma_pago.codigo == "MERCADOPAGO":
         preference_data = {
             "items": [{"title": f"Pedido #{pedido.id}", "quantity": 1, "unit_price": float(pedido.total)}],
             "back_urls": {
                 # TODO: reemplazar por la URL real del front en cada ambiente
-                "success": "https://xvcrkf3s-5173.brs.devtunnels.ms/",
-                "failure": "https://xvcrkf3s-5173.brs.devtunnels.ms/",
-                "pending": "https://xvcrkf3s-5173.brs.devtunnels.ms/",
+                "success": "https://x9vxvqtm-5173.brs.devtunnels.ms/",
+                "failure": "https://x9vxvqtm-5173.brs.devtunnels.ms/",
+                "pending": "https://x9vxvqtm-5173.brs.devtunnels.ms/",
             },
             "auto_return": "approved",
             "external_reference": str(pedido.id),
@@ -144,59 +160,98 @@ async def crear_pedido(uow: UnitOfWork, data: PedidoCreate, usuario_id: int) -> 
     return pedido, init_point
 
 
-def cambiar_estado(
-    uow: UnitOfWork,
-    pedido_id: int,
-    data: PedidoCambiarEstado,
-    actor_id: int,
-    es_cliente: bool = False,
-) -> Pedido:
+async def avanzar_estado(uow: UnitOfWork, pedido_id: int) -> PedidoRead:
     with uow:
-        pedido = uow.pedidos.get_by_id(pedido_id)
+        pedido = uow._session.get(Pedido, pedido_id, with_for_update=True)
         if not pedido:
             raise HTTPException(status_code=404, detail="Pedido no encontrado")
 
-        estado_actual = pedido.estado_codigo
-        destino = data.estado_pedido_codigo
+        if pedido.estado_pedido.es_terminal:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El pedido ya fue entregado al cliente.")
 
-        if not uow.estados_pedido.get_by_id(destino):
-            raise HTTPException(status_code=404, detail="Estado de pedido no encontrado")
+        estado_anterior = pedido.estado_codigo
 
-        transiciones_validas = TRANSICIONES.get(estado_actual, [])
-        if destino not in transiciones_validas:
+        nuevo_estado_orden = pedido.estado_pedido.orden
+        estado_nuevo = uow.estados_pedido.get_by_orden(nuevo_estado_orden + 1)
+
+        if not estado_nuevo:
             raise HTTPException(
-                status_code=409,
-                detail=f"Transición inválida: {estado_actual} → {destino}. Válidas: {transiciones_validas}",
+                status_code=400,
+                detail="El pedido ya alcanzó el último estado."
             )
 
-        if es_cliente:
-            if destino != "CANCELADO":
-                raise HTTPException(status_code=403, detail="El cliente solo puede cancelar su pedido")
-            if estado_actual not in CANCELACION_CLIENT:
+        estado_hacia = estado_nuevo.codigo
+
+        if estado_anterior == "EN_PREP":
+            if pedido.direccion_entrega_id:
+                estado_hacia = "EN_CAMINO"
+            else:
+                estado_hacia = "LISTO"
+
+        pedido.estado_codigo = estado_hacia
+
+        historial_nuevo = HistorialEstadoPedido(
+            pedido_id=pedido.id,
+            estado_desde_id=estado_anterior,
+            estado_hacia_id=estado_hacia,
+            usuario_id=pedido.usuario_id
+        )
+
+        pedido.historial.append(historial_nuevo)
+
+        resultado = PedidoRead.model_validate(pedido)
+
+    await ws_manager.broadcast(
+        resultado.model_dump(),
+        "PEDIDO-ESTADO-ACTUALIZADO"
+    )
+
+    return resultado
+
+async def cancelar_pedido(uow: UnitOfWork, pedido_id: int, current_user: Usuario):
+    with uow:
+        pedido = uow._session.get(Pedido, pedido_id, with_for_update=True)
+        if not pedido:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No sé encontró el pedido que quiso cancelar")
+
+        if pedido.estado_pedido.es_terminal:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No es posible cancelar un pedido ya completado o cancelado")
+
+        if current_user.rol_id == "CLIENTE":
+            if pedido.estado_codigo not in ["PENDIENTE", "CONFIRMADO"]:
                 raise HTTPException(
-                    status_code=409,
-                    detail=f"Solo podés cancelar desde PENDIENTE o CONFIRMADO (actual: {estado_actual})",
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"No puedes cancelar el pedido mientras está {pedido.estado_pedido.descripcion}"
                 )
 
-        pedido.estado_codigo = destino
+        if pedido.estado_codigo in ["PENDIENTE", "CONFIRMADO"]:
 
-        if destino == "CANCELADO":
-            for detalle in uow.detalles.get_by_pedido(pedido.id):
-                producto = uow.productos.get_by_id(detalle.producto_id)
-                if producto:
-                    producto.stock_cantidad += detalle.cantidad
-                for link in uow.producto_ingredientes.get_by_producto(detalle.producto_id):
-                    if link.ingrediente_id in detalle.personalizacion:
-                        continue  # ese ingrediente no se había descontado, no se restaura
-                    ingrediente = uow.ingredientes.get_by_id(link.ingrediente_id)
-                    if ingrediente:
-                        ingrediente.stock_cantidad += float(link.cantidad) * detalle.cantidad
+            movimientos = uow.movimientos.get_by_pedido(pedido.id)
+            egresos = [m for m in movimientos if m.tipo == TipoMovimiento.EGRESO]
+            movimientos_service.registrar_devolucion_pedido(uow, egresos)
 
-        uow.historial.add(HistorialEstadoPedido(
+            
+        historial_nuevo = HistorialEstadoPedido(
             pedido_id=pedido.id,
-            estado_desde_id=estado_actual,
-            estado_hacia_id=destino,
-            usuario_id=actor_id,
-        ))
+            usuario_id=pedido.usuario_id,
+            estado_desde_id=pedido.estado_codigo,
+            estado_hacia_id="CANCELADO"    
+        )
 
-        return pedido
+        pedido.estado_codigo = "CANCELADO"
+        pedido.historial.append(historial_nuevo)
+        
+        resultado = PedidoRead.model_validate(pedido)
+
+    await ws_manager.broadcast(
+        resultado.model_dump(),
+        "PEDIDO-ESTADO-ACTUALIZADO"
+    )
+
+    return resultado
+    
+
+
+
+def get_filtrados(uow:UnitOfWork, filtros: PedidosFiltros):
+    return uow.pedidos.get_filtrados(filtros)

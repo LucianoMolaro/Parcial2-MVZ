@@ -1,27 +1,31 @@
+from decimal import Decimal
 from typing import List, Optional
-from fastapi import HTTPException
+from fastapi import HTTPException, status
 
 from app.core.UnitOfWork import UnitOfWork
 from app.modules.Cloudinary.service import upload_image
-from app.modules.Ingrediente.model import Ingrediente
-from app.modules.Ingrediente.schema import IngredienteCreate, IngredienteSchema
-from app.modules.UnidadMedida.schema import UnidadMedidaSchema
-
+from app.modules.Ingrediente.model import Ingrediente, IngredientesFiltros
+from app.modules.Ingrediente.schema import IngredienteCreate, IngredienteRead
+from app.modules.UnidadMedida.schema import UnidadMedidaRead
+from app.core.WsManager import ws_manager
 
 def get_all(uow: UnitOfWork):
-    # unidades = uow.unidades_medida.get_all()
-    # ingredientes = uow.ingredientes.get_all()
-
     return uow.ingredientes.get_all()
 
-def get_by_id(uow: UnitOfWork, ingrediente_id: int) -> IngredienteSchema:
+def get_total_registros(uow: UnitOfWork):
+    return uow.ingredientes.get_total_registros()
+
+def get_filtrados(uow: UnitOfWork, filtros: IngredientesFiltros):
+    return uow.ingredientes.get_filtrados(filtros)
+
+def get_by_id(uow: UnitOfWork, ingrediente_id: int) -> IngredienteRead:
     ing = uow.ingredientes.get_by_id(ingrediente_id)
     if not ing:
         raise HTTPException(status_code=404, detail="Ingrediente no encontrado")
     return ing
 
 
-def update(uow: UnitOfWork, data: IngredienteCreate, id: int) -> IngredienteSchema:
+async def update(uow: UnitOfWork, data: IngredienteCreate, id: int) -> IngredienteRead:
     with uow:
         ing = uow.ingredientes.get_by_id(id)
         if not ing:
@@ -31,16 +35,21 @@ def update(uow: UnitOfWork, data: IngredienteCreate, id: int) -> IngredienteSche
         if not unidad:
             raise HTTPException(status_code=404, detail="Unidad de medida no encontrada")
 
+        if ing.unidad_medida_id != data.unidad_medida_id:
+            ing.stock_cantidad = Decimal("0")
+
         ing.nombre = data.nombre
         ing.precio = data.precio
         ing.es_alergeno = data.es_alergeno
-        ing.stock_cantidad = data.stock_cantidad
         ing.unidad_medida_id = data.unidad_medida_id
 
-    return ing
+        resultado = IngredienteRead.model_validate(ing) 
+
+    await ws_manager.broadcast(resultado, "INGREDIENTE-EDITADO")
+    return resultado
 
 
-def create(uow: UnitOfWork, data: IngredienteCreate) -> IngredienteSchema:
+async def create(uow: UnitOfWork, data: IngredienteCreate) -> IngredienteRead:
     data.nombre = data.nombre.strip()
 
     if not data.nombre:
@@ -51,12 +60,6 @@ def create(uow: UnitOfWork, data: IngredienteCreate) -> IngredienteSchema:
 
     if uow.ingredientes.get_by_nombre(data.nombre):
         raise HTTPException(status_code=400, detail="Ya existe un ingrediente con ese nombre")
-    print(
-        "unidad_medida_id =",
-        data.unidad_medida_id,
-        "tipo =",
-        type(data.unidad_medida_id)
-    )
 
     if not data.unidad_medida_id >= 1 or not data.unidad_medida_id < 8:
         raise HTTPException(status_code=400, detail="No existe el codigo de unidad ingresado")
@@ -69,18 +72,48 @@ def create(uow: UnitOfWork, data: IngredienteCreate) -> IngredienteSchema:
         nuevo_ingrediente = Ingrediente(
             nombre=data.nombre,
             precio=data.precio,
+            cantidad_presentacion= data.cantidad_presentacion,
             es_alergeno=data.es_alergeno,
-            stock_cantidad=data.stock_cantidad,
             unidad_medida_id=data.unidad_medida_id,
         )
         creado = uow.ingredientes.add(nuevo_ingrediente)
+        resultado = IngredienteRead.model_validate(creado)
 
-    return creado
+    await ws_manager.broadcast(resultado.model_dump(), "INGREDIENTE-CREADO")
+    return resultado
 
 
-def delete(uow: UnitOfWork, ingrediente_id: int) -> None:
+async def desactivate(uow: UnitOfWork, ingrediente_id: int) -> IngredienteRead:
     with uow:
         ing = uow.ingredientes.get_by_id(ingrediente_id)
         if not ing:
             raise HTTPException(status_code=404, detail="Ingrediente no encontrado")
+
+        pis = uow.producto_ingredientes.get_by_ingrediente(ing.id)
+        if len(pis) > 0:
+            productos_ids = {
+                pi.producto_id for pi in pis
+            }
+            productos = uow.productos.get_by_ids(productos_ids)
+            for p in productos:
+                p.habilitado = not p.habilitado
+                
+        ing.habilitado = not p.habilitado
+
+        resultado = IngredienteRead.model_validate(ing)
+
+    await ws_manager.broadcast(resultado.model_dump(), "INGREDIENTE-ESTADO") 
+    return resultado    
+
+
+def eliminar(uow: UnitOfWork, ingrediente_id: int) -> None:
+    with uow:
+        ing = uow.ingredientes.get_by_id(ingrediente_id)
+        if not ing:
+            raise HTTPException(status_code=404, detail="Ingrediente no encontrado")
+
+        pis = uow.producto_ingredientes.get_by_ingrediente(ing.id)
+        if len(pis) > 0:
+            raise HTTPException(status_code=status.HTTP_406_NOT_ACCEPTABLE, detail="No puedes eliminar un ingrediente que es parte de un producto")
+                
         uow.ingredientes.delete(ing)

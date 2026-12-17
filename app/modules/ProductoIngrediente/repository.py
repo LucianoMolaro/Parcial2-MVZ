@@ -13,3 +13,12 @@ class ProductoIngredienteRepository(Repository[ProductoIngrediente]):
         return self._session.exec(
             select(ProductoIngrediente).where(ProductoIngrediente.producto_id == producto_id)
         ).all()
+
+
+    def get_by_ingrediente(self, ingrediente_id: int) -> List[ProductoIngrediente]:
+        return self._session.exec(
+            select(ProductoIngrediente).where(ProductoIngrediente.ingrediente_id == ingrediente_id)
+        ).all()
+
+    def get_in_productos_ids(self, lista: set[int])->list[ProductoIngrediente]:
+        return self._session.exec(select(ProductoIngrediente).where(ProductoIngrediente.producto_id.in_(lista))).all()

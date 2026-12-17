@@ -19,4 +19,6 @@ class DireccionRead(SQLModel):
     altura: str
     ciudad: str
     provincia: Optional[str] = None
+    codigo_postal: Optional[str] = None
     es_principal: bool = False
+

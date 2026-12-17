@@ -4,36 +4,30 @@ from enum import Enum
 from typing import List, Optional
 from sqlmodel import SQLModel
 
+from app.modules.FormaPago.schema import FormaPagoRead
+from app.modules.Usuario.schema import UsuarioRead, UsuarioReadReduce
+from app.modules.DetalleProducto.schema import DetalleProductoCreate, DetalleProductoRead
 from app.modules.DireccionEntrega.schema import DireccionRead
-from app.modules.FormaPago.model import FormaPago
-from app.modules.Producto.schema import ProductoCarrito
 
+class PedidoCreate(SQLModel):
+  forma_pago_codigo: str
+  direccion_entrega_id: Optional[int] = None  
+  codigo_descuento: Optional[str] = None
+  notas: Optional[str] = None
+  detalles_producto: list[DetalleProductoCreate]
 
-class DetallePedidoRead(SQLModel):
-    pedido_id: int
-    producto_id: int
-    cantidad: int
-    nombre: str
-    precio: Decimal
-    subtotal: Decimal
-    personalizacion_nombres: list[str] = []
-
+class PedidoReadReduce(SQLModel):
+    id: int
+    created_at: datetime
+    usuario: UsuarioReadReduce
 
 class DetallePedidoUpdate(SQLModel):
     cantidad: int
     personalizacion: Optional[int] = None
 
-
-class PedidoCreate(SQLModel):
-    productos: list[ProductoCarrito]
-    direccion: Optional[int] = None  # None = retiro en el local
-    forma_pago: FormaPago
-
-
 class PedidoCambiarEstado(SQLModel):
     estado_pedido_codigo: str
     motivo: Optional[str] = None
-
 
 class PedidoRead(SQLModel):
     id: int
@@ -43,8 +37,11 @@ class PedidoRead(SQLModel):
     estado_codigo: str
     subtotal: Decimal
     costo_envio: Decimal
+    descuento: Decimal
     total: Decimal
     notas: Optional[str] = None
     created_at: Optional[datetime] = None
-    detalles: list[DetallePedidoRead]
+    # detalles_producto: list[DetalleProductoRead]
     init_point: Optional[str] = None
+    usuario: UsuarioReadReduce
+    forma_pago: FormaPagoRead

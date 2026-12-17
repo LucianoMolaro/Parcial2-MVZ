@@ -1,15 +1,23 @@
 from typing import Any, List, Optional
 from fastapi import HTTPException
+from sqlmodel import select
 
 from app.core.UnitOfWork import UnitOfWork
-from app.modules.Categoria.model import Categoria
+from app.modules.Categoria.model import Categoria, CategoriaFiltros
 from app.modules.Categoria.schema import CategoriaCreate, CategoriaRead
 from app.modules.Cloudinary.model import Imagen
 from app.modules.Usuario.model import Usuario
+from app.core.WsManager import ws_manager
 
 
 def get_principales_admin(uow: UnitOfWork):
-    return uow.categoria.get_principales(Categoria.parent == None)
+    return uow.categoria.get_principales()
+
+def get_total_registros(uow: UnitOfWork):
+    return uow.categoria.get_total_registros()
+
+def get_filtrados(uow:UnitOfWork, filtros: CategoriaFiltros):
+    return uow.categoria.get_filtrados(filtros)
 
 def get_principales_catalogo(uow: UnitOfWork):        
     return uow.categoria.get_principales(Categoria.habilitado==True, Categoria.parent == None)
@@ -31,26 +39,11 @@ def get_by_id(uow: UnitOfWork, categoria_id: int) -> Categoria:
     return c
 
 
-
-def get_arbol(uow: UnitOfWork, categoria_id: id):
-    categoria_actual = uow.categoria.get_by_id(categoria_id)
-    
-    if not categoria_actual:
-        return []
-        
-    arbol_ruta = []
-    
-    while categoria_actual:
-        arbol_ruta.append(categoria_actual)
-        categoria_actual = categoria_actual.parent 
-
-    arbol_ruta.reverse()
-    return arbol_ruta
+def get_arbol(uow: UnitOfWork, categoria_id: int):
+    return uow.categoria.get_arbol(categoria_id)
 
 
-
-
-def create(uow: UnitOfWork, data: CategoriaCreate) -> Categoria:
+async def create(uow: UnitOfWork, data: CategoriaCreate):
     with uow:
         if data.parent_id and not uow.categoria.get_by_id(data.parent_id):
             raise HTTPException(status_code=404, detail="Categoría padre no encontrada")
@@ -63,39 +56,69 @@ def create(uow: UnitOfWork, data: CategoriaCreate) -> Categoria:
                 public_id=data.cloudinary.public_id
             ),
         )
-        return uow.categoria.add(nueva)
+
+        categoria = uow.categoria.add(nueva)
+        resultado = CategoriaRead.model_validate(categoria)
+
+    await ws_manager.broadcast(resultado.model_dump(), "CATEGORIA-NUEVA")
+    return resultado
 
 
-def update(uow: UnitOfWork, categoria_id: int, data: CategoriaCreate) -> Categoria:
+async def update(uow: UnitOfWork, data: CategoriaRead):
     with uow:
-        c = uow.categoria.get_by_id(categoria_id)
+        c = uow.categoria.get_by_id(data.id)
         if not c:
             raise HTTPException(status_code=404, detail="Categoría no encontrada")
         c.nombre = data.nombre
         c.descripcion = data.descripcion
         c.parent_id = data.parent_id
-        c.imagen_url = data.imagen_url
         c.habilitado = data.habilitado
-        return c
+        c.cloudinary.url = data.cloudinary.url
+        c.cloudinary.public_id = data.cloudinary.public_id
 
 
-def reactivar(uow: UnitOfWork, categoria_id: int) -> Categoria:
+        resultado = CategoriaRead.model_validate(c)
+    
+    await ws_manager.broadcast(resultado.model_dump(), "CATEGORIA-EDITADA")
+    return resultado
+
+
+async def cambiar_estado(uow: UnitOfWork, categoria_id: int) -> CategoriaRead:
     with uow:
         c = uow.categoria.get_by_id(categoria_id)
         if not c:
             raise HTTPException(status_code=404, detail="Categoría no encontrada")
-        c.habilitado = True
-        return c
+        
+        c.habilitado = not c.habilitado
+
+        resultado = CategoriaRead.model_validate(c)
+
+    await ws_manager.broadcast(resultado.model_dump(), "CATEGORIA-ESTADO")
+    return resultado
 
 
 def delete(uow: UnitOfWork, categoria_id: int) -> None:
     with uow:
-        c = uow.categoria.get_habilitada(categoria_id)
+        c = uow.categoria.get_by_id(categoria_id)
         if not c:
             raise HTTPException(status_code=404, detail="Categoría no encontrada")
+        
         if uow.producto_categorias.get_by_categoria(categoria_id):
             raise HTTPException(
                 status_code=409,
                 detail="No se puede eliminar una categoría con productos activos",
             )
-        uow.categoria.softDelete(c)
+
+
+def get_arbol_y_subcategorias (uow: UnitOfWork, id: int):
+    categoria = uow.categoria.get_by_id(id)
+
+    if not categoria:
+        raise HTTPException(
+            status_code=404,
+            detail="No se encontró la categoria con el id solicitado"
+        )
+
+    arbol = get_arbol(uow, id)
+
+    return {"arbol": arbol, "subcategorias": categoria.subcategorias}

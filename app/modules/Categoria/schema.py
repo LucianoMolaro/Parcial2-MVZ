@@ -14,10 +14,8 @@ class CategoriaCreate(SQLModel):
 class CategoriaRead(SQLModel):
     id: int
     nombre: str
-    cloudinary: Imagen
-    descripcion: str 
+    cloudinary: CloudinaryRead
+    descripcion: Optional[str] = None
     habilitado: bool
     parent_id: Optional[int] = None
-    subcategorias: list["CategoriaRead"] = Field(default_factory=list)
-
     

@@ -1,9 +1,6 @@
 from typing import TYPE_CHECKING, Optional
 from sqlmodel import Field, Relationship, SQLModel
-
-
 from app.modules.UsuarioRol.model import UsuarioRol
-from app.modules.HistorialEstadoPedido.model import HistorialEstadoPedido
 if TYPE_CHECKING:
     from app.modules.DireccionEntrega.model import DireccionEntrega
 
@@ -22,8 +19,8 @@ class Usuario(SQLModel, table=True):
     username: str = Field(unique=True)
     password_hash: str = Field(max_length=60)
     habilitado: bool = Field(default=True)
+    rol_id: str = Field(foreign_key="rol.codigo")
 
-    roles: list["Rol"] = Relationship(link_model=UsuarioRol, sa_relationship_kwargs={"lazy": "selectin"})
-    direcciones: list["DireccionEntrega"] = Relationship(back_populates="usuario", sa_relationship_kwargs={"lazy": "selectin"})
-    pedidos: list["Pedido"] = Relationship(back_populates="usuario")
-    historial: list["HistorialEstadoPedido"] = Relationship(back_populates="usuario")
+    rol: "Rol" = Relationship()
+    direcciones: list["DireccionEntrega"] = Relationship(sa_relationship_kwargs={"cascade": "all, delete-orphan"})
+    pedidos: list["Pedido"] = Relationship()

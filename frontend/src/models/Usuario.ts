@@ -1,5 +1,16 @@
-import { DireccionEntrega } from "./DireccionEntrega"
+import { DireccionEntregaRead } from "./DireccionEntrega"
 import { Rol } from "./Rol"
+
+export interface UsuarioLogin{
+    username: string
+    password: string
+}
+
+export interface UsuarioReadReduce{
+    id: number 
+    nombre: string
+    apellido: string
+}
 
 export interface Usuario{
     id: number
@@ -9,6 +20,6 @@ export interface Usuario{
     celular: number | null
     username: string
     habilitado: boolean
-    direcciones: DireccionEntrega[]
-    roles: Rol[]
+    direcciones: DireccionEntregaRead[]
+    rol: Rol
 }

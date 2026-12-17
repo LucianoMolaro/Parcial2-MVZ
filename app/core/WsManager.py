@@ -3,12 +3,14 @@ WebSocket Manager para FastAPI
 Gestiona conexiones, eventos y comunicación en tiempo real entre servidor y clientes
 """
 
-from fastapi import WebSocket, WebSocketDisconnect
-from typing import Dict, Set, Callable, Any, List
+from fastapi import HTTPException, WebSocket, WebSocketDisconnect
+from typing import Dict, Optional, Set, Callable, Any, List
 import json
 import asyncio
 from datetime import datetime
 import logging
+
+from fastapi.encoders import jsonable_encoder
 
 logger = logging.getLogger(__name__)
 
@@ -32,15 +34,18 @@ class WsEvent:
 
 
 class WsConnection:    
-    def __init__(self, websocket: WebSocket, client_id: str):
+    def __init__(self, websocket: WebSocket, connection_id: str):
         self.websocket = websocket
-        self.client_id = client_id
-        # self.rooms: Set[str] = set()
+        self.connection_id = connection_id
         self.connected = False
-        # self.metadata: Dict = {}
-    
+
     async def send(self, data: Any, event_type: str):
         event = WsEvent(event_type, data)
+        print("ENVIANDO WS:", event.to_dict())
+        await self.websocket.send_json(event.to_dict())
+        print("WS ENVIADO CORRECTAMENTE")
+
+         
     
     # async def receive_text(self) -> str:
     #     """Recibe texto del cliente"""
@@ -62,68 +67,94 @@ class WsConnection:
 class WsManager:
 
     def __init__(self):
-        self.active_connections: Dict[str, set[WsConnection]] = {}
-        self.rooms: Dict[str, Set[str]] = {}  # room_name -> set of client_ids
+        self.active_connections: Dict[int, set[WsConnection]] = {}
+        self.rooms: Dict[str, Set[int]] = {}
         self.event_handlers: Dict[str, List[Callable]] = {}
-        self.connection_handlers: List[Callable] = []
-        self.disconnection_handlers: List[Callable] = []
+
     
     # ==================== Gestión de Conexiones ====================
     
-    async def connect(self, websocket: WebSocket, client_id: str) -> WsConnection:
+    async def connect(self, websocket: WebSocket, user_id: int, connection_id: str) -> WsConnection:
         """Registra una nueva conexión WebSocket"""
         try:
             await websocket.accept()
-            connection = WsConnection(websocket, client_id)
+            if user_id not in self.active_connections:
+                self.active_connections[user_id] = set()
+
+            connection = WsConnection(websocket, connection_id)
             connection.connected = True
-            self.active_connections[client_id] = connection
-            
-            logger.info(f"Cliente conectado: {client_id}")
-            
-            # # Ejecutar handlers de conexión
-            # for handler in self.connection_handlers:
-            #     await handler(client_id, connection.metadata)
-            
+            self.active_connections[user_id].add(connection)
+
+            print(self.active_connections.get(user_id))
+
+            print("ID MANAGER CONNECT:", id(self))
+            print("CONEXIONES:", self.active_connections)
             return connection
+        
         except Exception as e:
-            logger.error(f"Error conectando cliente {client_id}: {str(e)}")
+            logger.error(f"Error conectando usuario {connection_id}: {str(e)}")
             raise
     
-    async def disconnect(self, client_id: str):
-        """Desconecta una conexion"""
-        if client_id in self.active_connections:
-            connection = self.active_connections[client_id]
-            connection.connected = False
-            
-            # Remover de todas las salas
-            # for room in list(connection.rooms):
-            #     await self.leave_room(client_id, room)
-            
-            # del self.active_connections[client_id]
-            # logger.info(f"Cliente desconectado: {client_id}")
-            
-            # # Ejecutar handlers de desconexión
-            # for handler in self.disconnection_handlers:
-            #     await handler(client_id)
+    async def disconnect(self, user_id: int, connection_id: str):
+        """Desconecta una conexión"""
 
-    
-    def get_connection(self, client_id: str) -> WsConnection:
-        """Obtiene una conexión por ID de cliente"""
-        return self.active_connections.get(client_id)
+        connections = self.active_connections.get(user_id)
+        if not connections:
+            return
+        connection = next((conn for conn in connections if conn.connection_id == connection_id), None)
+        if connection:
+            connections.remove(connection)
+        if not connections:
+            del self.active_connections[user_id]
+            
+    async def disconnect_user(self, user_id: int):
+        connections = self.active_connections.pop(user_id, set())
+
+        for connection in connections:
+            try:
+                await connection.websocket.close()
+            except Exception:
+                pass
+
+    async def send_to_user(self, user_id: int, data: any, event_type: str):
+        conexiones = self.active_connections.get(user_id)
+        message = jsonable_encoder(data)
+        if not conexiones:
+            return
+
+        for conn in list(conexiones):
+            try:
+                await conn.send(message, event_type)
+            except:
+                await self.disconnect(user_id, conn.connection_id)
+            
+    # def get_connection(self, user_id: int, connection_id: str) -> WsConnection:
+    #     """Obtiene una conexión específica de un Usuario por su ID"""
+        
+    #     try:
+    #         conexiones = self.active_connections.get(user_id)
+    #         for con in conexiones:
+    #             if(con.connection_id==connection_id):
+    #                 return con
+    #         raise FileNotFoundError("Hubo un problema con sus conexiones")
+    #     except:
+    #         raise Exception("No existe la conexion por favvor refresque la pagina")
+
+    # def get_all_connections(self, user_id: str) -> WsConnection:
+    #         """Obtiene las conexiónes por ID de Usuario"""
+    #         return self.active_connections.get(user_id)
 
     async def broadcast(self, data: Any, event_type: str):
-        muertas = []
-        for client_id, connection in self.active_connections.items():
-            try:
-                await connection.send(data, event_type)
-            except Exception as e:
-                logger.warning(f"Conexión {client_id} caída, se descarta: {e}")
-                muertas.append(client_id)
+        print("enviando: ", data)
+        message = jsonable_encoder(data)
+        for user_id, connections in list(self.active_connections.items()):
+            for conn in list(connections):
+                try:
+                    await conn.send(message, event_type)
+                except Exception as e:
+                    logger.warning(f"Conexión {conn.connection_id} caída: {e}")
+                    await self.disconnect(user_id, conn.connection_id)
 
-        for client_id in muertas:
-            self.active_connections.pop(client_id, None)
-
-    
     # def get_all_connections(self) -> List[str]:
     #     """Obtiene lista de IDs de todos los clientes conectados"""
     #     return list(self.active_connections.keys())
