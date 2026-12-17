@@ -12,7 +12,17 @@ export const obtenerEstados = async()=>{
 }
 
 export const obtenerPedidoID = async(id: number) => {
-    return baseApi(`pedidos/${id}`)
+    return baseApi(`/pedidos/completo/${id}`)
+}
+
+export const obtenerPedidosUsuario = async(filtros: PedidosFiltros)=>{
+    return baseApi("/pedidos/usuario",{
+        params: filtros
+    })
+}
+
+export const obtenerCantidadRegistrosUsuario = async()=>{
+    return baseApi("/pedidos/usuario/registros-totales")
 }
 
 export const enviarPedido = async(pedido: PedidoCreate) => {

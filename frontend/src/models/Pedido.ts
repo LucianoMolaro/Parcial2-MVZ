@@ -2,6 +2,7 @@ import { ApiFiltros } from "./BaseApi";
 import { DetallePedidoCreate, DetalleProductoRead } from "./DetallePedido";
 import { DireccionEntregaRead } from "./DireccionEntrega";
 import { FormaPagoPedido } from "./FormaPago";
+import { HistorialEstadoPedido } from "./HistorialEstadoPedido";
 import { Usuario, UsuarioReadReduce } from "./Usuario";
 
 export interface PedidoCreate {
@@ -43,7 +44,8 @@ export interface PedidoCompletoRead{
     created_at: string 
     usuario: UsuarioReadReduce
     forma_pago: FormaPagoPedido
-    detalle_productos: DetalleProductoRead[] 
+    detalles_producto: DetalleProductoRead[] 
+    historial: HistorialEstadoPedido[]
     init_point: string | null 
 }
 

@@ -4,6 +4,7 @@ from enum import Enum
 from typing import List, Optional
 from sqlmodel import SQLModel
 
+from app.modules.HistorialEstadoPedido.schema import HistorialEstadoPedidoRead
 from app.modules.FormaPago.schema import FormaPagoRead
 from app.modules.Usuario.schema import UsuarioRead, UsuarioReadReduce
 from app.modules.DetalleProducto.schema import DetalleProductoCreate, DetalleProductoRead
@@ -45,3 +46,22 @@ class PedidoRead(SQLModel):
     init_point: Optional[str] = None
     usuario: UsuarioReadReduce
     forma_pago: FormaPagoRead
+
+class PedidoCompletoRead(SQLModel):
+    id: int 
+    usuario_id: int
+    forma_pago_codigo: str
+    direccion_entrega: DireccionRead | None = None 
+    estado_codigo: str
+    subtotal: Decimal   
+    costo_envio: Decimal
+    descuento: Decimal
+    total: Decimal  
+    notas: str | None
+    created_at: datetime 
+    usuario: UsuarioReadReduce
+    forma_pago: FormaPagoRead
+    detalles_producto: list[DetalleProductoRead] 
+    historial: list[HistorialEstadoPedidoRead]
+    init_point: str | None = None 
+

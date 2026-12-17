@@ -8,7 +8,7 @@ from app.core.deps import get_current_active_user, get_uow, require_role
 from app.core.UnitOfWork import UnitOfWork
 from app.core.WsManager import ws_manager
 from app.modules.Usuario.model import Usuario
-from app.modules.Pedido.schema import PedidoCambiarEstado, PedidoCreate, PedidoRead
+from app.modules.Pedido.schema import PedidoCambiarEstado, PedidoCompletoRead, PedidoCreate, PedidoRead
 from app.modules.Pedido import service as pedido_service
 
 router = APIRouter(prefix="/pedidos", tags=["Pedidos"])
@@ -34,26 +34,43 @@ def listar_pedidos(
 ):
     return pedido_service.get_filtrados(uow, filtros)
 
-@router.get("/filtrados", response_model=List[PedidoRead])
-def cantidad_pedidos(
-    uow: UnitOfWork = Depends(get_uow),
-    # _=Depends(require_role(["ADMIN", "PEDIDOS"])),
-):
-    return uow.pedidos.get_total_registros()
-
 
 @router.get("/usuario", response_model=List[PedidoRead])
 def listar_pedidos_usuario(
+    filtros: PedidosFiltros = Depends(),
     uow: UnitOfWork = Depends(get_uow),
     current_user: Usuario = Depends(get_current_active_user),
 ):
-    return uow.pedidos.get_pedidos_usuario(current_user)
+    return uow.pedidos.get_pedidos_usuario(current_user, filtros)
+
+@router.get("/usuario/totales")
+def listar_pedidos_usuario(
+    filtros: PedidosFiltros = Depends(),
+    uow: UnitOfWork = Depends(get_uow),
+    current_user: Usuario = Depends(get_current_active_user),
+):
+    return uow.pedidos.get_pedidos_usuario(current_user, filtros)
 
 @router.get("/estados", response_model= list[EstadoPedidoRead], status_code=status.HTTP_200_OK)
 def get_estados_pedidos(
     uow: UnitOfWork = Depends(get_uow)
 ):
     return uow.estados_pedido.get_all()
+
+
+@router.get("/registros-totales", status_code=status.HTTP_200_OK)
+def get_cantidad_pedidos(
+    uow: UnitOfWork = Depends(get_uow)
+):
+    return uow.pedidos.get_total_registros()
+
+@router.get("/usuario/registros-totales", status_code=status.HTTP_200_OK)
+def get_cantidad_pedidos(
+    uow: UnitOfWork = Depends(get_uow),
+    current_user: Usuario = Depends(get_current_active_user),
+):
+    return uow.pedidos.get_pedidos_usuario_totales(current_user)
+
 
 @router.get("/historial", response_model= list[HistorialEstadoPedidoRead], status_code=status.HTTP_200_OK)
 def get_estados_pedidos(
@@ -62,16 +79,20 @@ def get_estados_pedidos(
     return uow.historial.get_all()
 
 
-@router.get("/{id}", response_model=PedidoRead)
+@router.get("/completo/{id}", response_model=PedidoCompletoRead)
 def obtener_pedido(
     id: int,
     uow: UnitOfWork = Depends(get_uow),
     current_user: Usuario = Depends(get_current_active_user),
 ):
-    pedido = pedido_service.get_by_id(uow, id)
-    roles = _get_roles(uow, current_user.id)
-    if pedido.usuario_id != current_user.id and not any(r in ["ADMIN", "PEDIDOS"] for r in roles):
-        raise HTTPException(status_code=403, detail="Sin permiso para ver este pedido")
+    pedido = uow.pedidos.get_by_id(id)
+
+    if not pedido:
+        raise HTTPException(status_code=404, detail="Pedido no encontrado")
+
+    if pedido.usuario_id != current_user.id and current_user.rol_id not in ["ADMIN", "PEDIDOS"]:
+        raise HTTPException(status_code=403, detail="Sin permiso para ver este pedido.")
+
     return pedido
 
 

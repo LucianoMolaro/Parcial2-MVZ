@@ -41,4 +41,4 @@ class Pedido(SQLModel, table=True):
 
 class PedidosFiltros(BaseFiltros):
     cliente: Optional[int] = None 
-    completados: bool
+    completados: Optional[bool] = None

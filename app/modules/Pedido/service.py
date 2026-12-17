@@ -122,12 +122,6 @@ async def crear_pedido(uow: UnitOfWork, data: PedidoCreate, usuario_id: int) -> 
         
         pedido.detalles_producto.extend(detalles_nuevos)
 
-        pedido.historial.append(HistorialEstadoPedido(
-            usuario_id=usuario_id,
-            estado_desde_id=pedido.estado_pedido.codigo,
-            estado_hacia_id="CONFIRMADO"
-        ))
-
         actualizarStockProductos(productos_actualizar)
 
     await ws_manager.broadcast(
@@ -167,7 +161,7 @@ async def avanzar_estado(uow: UnitOfWork, pedido_id: int) -> PedidoRead:
             raise HTTPException(status_code=404, detail="Pedido no encontrado")
 
         if pedido.estado_pedido.es_terminal:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El pedido ya fue entregado al cliente.")
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El pedido ya fue entregado al cliente o cancelado.")
 
         estado_anterior = pedido.estado_codigo
 
@@ -182,6 +176,12 @@ async def avanzar_estado(uow: UnitOfWork, pedido_id: int) -> PedidoRead:
 
         estado_hacia = estado_nuevo.codigo
 
+        if estado_hacia == "CONFIRMADO" and pedido.forma_pago_codigo == "MERCADOPAGO":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Debe esperar la confirmación del pago para continuar"
+            )
+        
         if estado_anterior == "EN_PREP":
             if pedido.direccion_entrega_id:
                 estado_hacia = "EN_CAMINO"
@@ -249,8 +249,6 @@ async def cancelar_pedido(uow: UnitOfWork, pedido_id: int, current_user: Usuario
     )
 
     return resultado
-    
-
 
 
 def get_filtrados(uow:UnitOfWork, filtros: PedidosFiltros):

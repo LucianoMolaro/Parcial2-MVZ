@@ -1,5 +1,5 @@
 from typing import TYPE_CHECKING, List, Optional
-from sqlalchemy import asc, desc
+from sqlalchemy import asc, desc, func
 from sqlmodel import Session, select
 from sqlalchemy.orm import selectinload
 
@@ -18,31 +18,47 @@ class PedidoRepository(Repository[Pedido]):
         super().__init__(session, Pedido)
 
     def get_filtrados(self, filtros: PedidosFiltros) -> List[Pedido]:
-        query = select(self._model).options(
-            selectinload(self._model.detalles_producto).selectinload(DetalleProducto.removidos),
-            selectinload(self._model.direccion_entrega),
+        query = select(Pedido).options(
+            selectinload(Pedido.detalles_producto).selectinload(DetalleProducto.removidos),
+            selectinload(Pedido.direccion_entrega),
         )
 
         if filtros.ordenFecha == TipoOrden.antiguos:
-            query = query.order_by(asc(self._model.created_at), asc(Pedido.id))
-        
-        query = query.order_by(desc(self._model.created_at), desc(Pedido.id))
+            query = query.order_by(asc(Pedido.created_at), asc(Pedido.id))
+        else:
+            query = query.order_by(desc(Pedido.created_at), desc(Pedido.id))
 
         if filtros.cliente:
-            query = query.where(self._model.usuario_id == filtros.cliente)
+            query = query.where(Pedido.usuario_id == filtros.cliente)
 
         if filtros.completados is not None:
             query = query.join(EstadoPedido).where(EstadoPedido.es_terminal == filtros.completados)
 
         if filtros.pagina is not None and filtros.pagina > 0:
-            limit = 15
+            limit = 10
             offset = (filtros.pagina - 1) * limit
             query = query.offset(offset).limit(limit)
 
         return self._session.exec(query).all()
 
+    def get_pedidos_usuario(self, current_user: Usuario, filtros: PedidosFiltros) -> List[Pedido]:
+        stmt = select(Pedido).where(Pedido.usuario_id == current_user.id)
+        if filtros.pagina is not None and filtros.pagina > 0:
+            limit = 10
+            offset = (filtros.pagina - 1) * limit
+            stmt = stmt.offset(offset).limit(limit)
 
-    def get_pedidos_usuario(self, current_user: Usuario) -> List[Pedido]:
-        return self._session.exec(
-            select(Pedido).where(Pedido.usuario_id == current_user.id)
-        ).all()
+        if filtros.ordenFecha == TipoOrden.antiguos:
+            stmt = stmt.order_by(asc(Pedido.created_at), asc(Pedido.id))
+        else:
+            stmt = stmt.order_by(desc(Pedido.created_at), desc(Pedido.id))
+
+        return self._session.exec(stmt).all()
+
+    def get_pedidos_usuario_totales(self, current_user: Usuario) -> int:
+        statement = (
+            select(func.count())
+            .select_from(Pedido)
+            .where(Pedido.usuario_id == current_user.id)
+        )
+        return self._session.exec(statement).one()

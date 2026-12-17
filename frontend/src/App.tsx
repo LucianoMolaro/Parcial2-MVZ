@@ -14,7 +14,9 @@ import PaginaCatalogo from "./pages/Clientes/CatalogoPrincipal";
 import PaginaPedidosControl from "./pages/Gestion/PedidosGestion";
 import Layout from "./components/Layout";
 import Inventario from "./pages/Gestion/MovimientosStock";
-import PaginaDetallePedidoAdmin from "./pages/Clientes/DetallesPedido";
+import PaginaDetallePedidoAdmin from "./pages/Gestion/DetallesPedidoGestion";
+import PaginaDetallePedidoUsuario from "./pages/Clientes/DetallesPedidoUsuario";
+
 
 export default function App() {
   return (
@@ -32,11 +34,11 @@ export default function App() {
           <Route path="carrito" element={<PrivateRoute rol={["CLIENTE"]}><PaginaCarrito /></PrivateRoute>} />
           <Route path="usuarios/pedidos" element={<PrivateRoute rol={["CLIENTE"]}><PaginaPedidos /></PrivateRoute>} />
           <Route path="direcciones" element={<PrivateRoute rol={["CLIENTE"]}><PaginaDirecciones /></PrivateRoute>} />
-          <Route path="usuario/mis-pedidos" element={<PrivateRoute rol={["CLIENTE"]}><PaginaDirecciones /></PrivateRoute>} />
+          <Route path="usuario/mis-pedidos/:id" element={<PrivateRoute rol={["CLIENTE"]}><PaginaDetallePedidoUsuario /></PrivateRoute>} />
           
           {/* Rutas de Pedidos */}
           <Route path="control/pedidos" element={<PrivateRoute rol={["PEDIDOS", "ADMIN"]}><PaginaPedidosControl /></PrivateRoute>} />
-          <Route path="control/pedido/:id" element={<PrivateRoute rol={["CLIENTE", "PEDIDOS", "ADMIN"]}><PaginaDetallePedidoAdmin /></PrivateRoute>} />
+          <Route path="control/pedido/:id" element={<PrivateRoute rol={["PEDIDOS", "ADMIN"]}><PaginaDetallePedidoAdmin /></PrivateRoute>} />
           {/* <Route path="control/pedidos/:id" element={<PrivateRoute rol={["PEDIDOS", "ADMIN"]}><PaginaDetallePedidoControl /></PrivateRoute>} /> */}
           
           {/* Rutas de Administración */}

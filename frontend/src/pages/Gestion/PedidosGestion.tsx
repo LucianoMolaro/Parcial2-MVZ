@@ -327,7 +327,7 @@ export default function PaginaPedidosAdmin() {
                         <div className="flex flex-wrap justify-end gap-2">
                           <button
                             type="button"
-                            onClick={() => navigate(`/pedidos/${pedido.id}`)}
+                            onClick={() => navigate(`/control/pedido/${pedido.id}`)}
                             className={claseBotonSecundario}
                           >
                             Ver detalle
@@ -366,7 +366,7 @@ export default function PaginaPedidosAdmin() {
           )}
         </div>
       </div>
-      <Paginacion pagina={filtrosPedidos.pagina ? filtrosPedidos.pagina : 1} onCambiar={(valor) => setFiltrosPedidos({...filtrosPedidos, pagina: valor})} totalPaginas={10} visibles={5} />
+      <Paginacion pagina={filtrosPedidos.pagina ? filtrosPedidos.pagina : 1} onCambiar={(valor) => setFiltrosPedidos({...filtrosPedidos, pagina: valor})} totalPaginas={1} visibles={5} />
     </div>
   );
 }

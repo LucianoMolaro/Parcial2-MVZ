@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { avanzarEstadoPedido, cancelarPedido, CantidadPedidos, enviarPedido, obtenerEstados, obtenerPedidoID, obtenerPedidosFiltrados } from "../services/pedidosApi";
+import { avanzarEstadoPedido, cancelarPedido, CantidadPedidos, enviarPedido, obtenerCantidadRegistrosUsuario, obtenerEstados, obtenerPedidoID, obtenerPedidosFiltrados, obtenerPedidosUsuario } from "../services/pedidosApi";
 import { useFeedback } from "../context/FeedbackContext";
 import { useCarrito } from "../context/CarritoContext";
 import { PedidoCompletoRead, PedidoRead, PedidosFiltros } from "../models/Pedido";
@@ -8,6 +8,7 @@ import { EstadoPedidoRead } from "../models/EstadoPedido";
 
 export function usePedidosADMIN(filtros: PedidosFiltros){
     const queryClient = useQueryClient()
+    const { modal } = useFeedback()
     const { data: pedidos } = useQuery<PedidoRead[]>({
         queryKey: ['pedidos', filtros],
         queryFn: ()=> obtenerPedidosFiltrados(filtros)
@@ -30,6 +31,9 @@ export function usePedidosADMIN(filtros: PedidosFiltros){
         mutationFn: avanzarEstadoPedido,
         onSuccess:()=>{
             queryClient.invalidateQueries({queryKey:["pedidos"]})
+        },
+        onError:(error)=>{
+            modal(error.message, "Error al avanzar de estado", "error")
         }
     })
 
@@ -49,15 +53,13 @@ export function usePedidosADMIN(filtros: PedidosFiltros){
     }
 }
 
-export function usePedidoID(id: number ){
-    const { data: pedido } = useQuery<PedidoCompletoRead>({
-        queryFn: () => obtenerPedidoID(id),
-        queryKey: ['pedido_id'], 
-    })
-    
-    return {
-        pedido
-    }
+export function usePedidoCompleto(id: number) {
+  const { data: pedido } = useQuery<PedidoCompletoRead>({
+    queryFn: () => obtenerPedidoID(id),
+    queryKey: ["pedidos", id],
+  });
+
+  return { pedido };
 }
 
 export function usePedidosEnviar(){
@@ -84,4 +86,25 @@ export function usePedidosEnviar(){
     })
 
     return enviar
+}
+
+export function usePedidosUsuario(filtros: PedidosFiltros){
+
+    const queryClient = useQueryClient()
+
+    const {data: pedidos} = useQuery<PedidoCompletoRead[]>({
+        queryKey:["pedidos", "usuarios",filtros],
+        queryFn: ()=> obtenerPedidosUsuario(filtros)
+    })
+
+    const { data: cantidad_registros } = useQuery<number>({
+
+        queryKey: ["registros", "usuario"],
+        queryFn: obtenerCantidadRegistrosUsuario
+    })
+
+    return {
+        pedidos,
+        cantidad_registros
+    }
 }
