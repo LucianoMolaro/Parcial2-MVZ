@@ -4,7 +4,9 @@ from typing import List, Optional
 from fastapi import HTTPException, status
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import ScalarResult
+from sqlmodel import select
 
+from app.modules.DetalleProducto.model import DetalleProducto
 from app.modules.Producto.utils import calcular_stock, validar_datos
 from app.modules.Ingrediente.model import Ingrediente
 from app.modules.Cloudinary.model import Imagen
@@ -29,87 +31,87 @@ def get_by_id(uow: UnitOfWork, producto_id: int) -> Producto:
         raise HTTPException(status_code=404, detail="Producto no encontrado")
     return producto
 
-# def _normalizarCantidades(uow: UnitOfWork, lista: list[ProductoIngredienteCreate], ingredientes_dict: dict[int, Ingrediente]):
-#     unidades = uow.unidades_medida.get_all()
-#     unidades_dict = {u.id: u for u in unidades}
+def _normalizarCantidades(uow: UnitOfWork, lista: list[ProductoIngredienteCreate], ingredientes_dict: dict[int, Ingrediente]):
+    unidades = uow.unidades_medida.get_all()
+    unidades_dict = {u.id: u for u in unidades}
 
-#     for ingr in lista:
-#         if ingr.cantidad <= 0:
-#             raise HTTPException(
-#                 status_code=400,
-#                 detail="El ingrediente debe tener una cantidad mayor a 0"
-#             )
+    for ingr in lista:
+        if ingr.cantidad <= 0:
+            raise HTTPException(
+                status_code=400,
+                detail="El ingrediente debe tener una cantidad mayor a 0"
+            )
 
-#         unidad_producto_ingrediente = unidades_dict.get(ingr.unidad_medida_id)
+        unidad_producto_ingrediente = unidades_dict.get(ingr.unidad_medida_id)
 
-#         if not unidad_producto_ingrediente:
-#             raise HTTPException(
-#                 status_code=404,
-#                 detail="Unidad de medida no encontrada"
-#             )
+        if not unidad_producto_ingrediente:
+            raise HTTPException(
+                status_code=404,
+                detail="Unidad de medida no encontrada"
+            )
 
-#         ingrediente = ingredientes_dict.get(ingr.ingrediente_id)
+        ingrediente = ingredientes_dict.get(ingr.ingrediente_id)
 
-#         if not ingrediente:
-#             raise HTTPException(
-#                 status_code=404,
-#                 detail="Ingrediente no encontrado"
-#             )
+        if not ingrediente:
+            raise HTTPException(
+                status_code=404,
+                detail="Ingrediente no encontrado"
+            )
 
-#         if unidad_producto_ingrediente.tipo != ingrediente.unidad_medida.tipo:
-#             raise HTTPException(
-#                 status_code=400,
-#                 detail="La unidad de medida no corresponde al tipo de ingrediente"
-#             )
+        if unidad_producto_ingrediente.tipo != ingrediente.unidad_medida.tipo:
+            raise HTTPException(
+                status_code=400,
+                detail="La unidad de medida no corresponde al tipo de ingrediente"
+            )
 
-#         if unidad_producto_ingrediente.simbolo in ("g", "ml"):
-#             ingr.cantidad /= 1000
-#         elif unidad_producto_ingrediente.simbolo == "u":
-#             ingr.cantidad /= 12
+        if unidad_producto_ingrediente.simbolo in ("g", "ml"):
+            ingr.cantidad /= 1000
+        elif unidad_producto_ingrediente.simbolo == "u":
+            ingr.cantidad /= 12
 
-#     return lista
+    return lista
 
-# def _calcular_stock(uow: UnitOfWork, data: ProductoCreate) -> int:
-#     if data.es_final:
-#         return 0
+def _calcular_stock(uow: UnitOfWork, data: ProductoCreate) -> int:
+    if data.es_final:
+        return 0
 
-#     if not data.producto_ingredientes:
-#         raise HTTPException(status_code=400, detail="Un producto debe tener al menos un ingrediente")
+    if not data.producto_ingredientes:
+        raise HTTPException(status_code=400, detail="Un producto debe tener al menos un ingrediente")
 
-#     ids = [item.ingrediente_id for item in data.producto_ingredientes]
+    ids = [item.ingrediente_id for item in data.producto_ingredientes]
 
-#     if len(ids) != len(set(ids)):
-#         raise HTTPException(
-#             status_code=400,
-#             detail="No se puede repetir un ingrediente en el producto"
-#         )
+    if len(ids) != len(set(ids)):
+        raise HTTPException(
+            status_code=400,
+            detail="No se puede repetir un ingrediente en el producto"
+        )
 
-#     ingredientes = uow.ingredientes.get_in_ids(ids)
-#     ingredientes_dict = {i.id: i for i in ingredientes}
+    ingredientes = uow.ingredientes.get_in_ids(ids)
+    ingredientes_dict = {i.id: i for i in ingredientes}
 
-#     normalizados = [
-#         item.model_copy()
-#         for item in data.producto_ingredientes
-#     ]
+    normalizados = [
+        item.model_copy()
+        for item in data.producto_ingredientes
+    ]
 
-#     _normalizarCantidades(uow, normalizados, ingredientes_dict)
+    _normalizarCantidades(uow, normalizados, ingredientes_dict)
 
-#     disponibles = []
+    disponibles = []
 
-#     for item in normalizados:
-#         ingrediente = ingredientes_dict[item.ingrediente_id]
+    for item in normalizados:
+        ingrediente = ingredientes_dict[item.ingrediente_id]
 
-#         stock = ingrediente.stock_cantidad
+        stock = ingrediente.stock_cantidad
 
-#         if ingrediente.unidad_medida.simbolo in ("g", "ml"):
-#             stock /= Decimal("1000")
-#         elif ingrediente.unidad_medida.simbolo == "u":
-#             stock /= Decimal("12")
+        if ingrediente.unidad_medida.simbolo in ("g", "ml"):
+            stock /= Decimal("1000")
+        elif ingrediente.unidad_medida.simbolo == "u":
+            stock /= Decimal("12")
 
-#         cantidad = Decimal(str(item.cantidad))
-#         disponibles.append(int(stock // cantidad))
+        cantidad = Decimal(str(item.cantidad))
+        disponibles.append(int(stock // cantidad))
 
-#     return min(disponibles)
+    return min(disponibles)
 
 
 async def create(uow: UnitOfWork, data: ProductoCreate):
@@ -270,11 +272,34 @@ def update_imagen(uow: UnitOfWork, producto_id: int, imagen_url: str) -> Product
             producto.imagenes_url = producto.imagenes_url + [imagen_url]
         return producto
 
-
 def delete(uow: UnitOfWork, producto_id: int) -> None:
     with uow:
         producto = uow._session.get(Producto, producto_id)
         if not producto:
             raise HTTPException(status_code=404, detail="Producto no encontrado")
+
+        detalles = uow._session.exec(
+            select(DetalleProducto.id)
+            .where(DetalleProducto.producto_id == producto_id)
+            .limit(1)
+        ).first()
+
+        if detalles:
+            raise HTTPException(
+                status_code=400,
+                detail="No se puede eliminar un producto que tiene pedidos asociados. Desactívelo."
+            )
+
         uow.productos.delete(producto)
+
+def modificar_estado(uow: UnitOfWork, producto_id: int):
+    with uow:
+        producto = uow.productos.get_by_id(producto_id)
+
+        if not producto:
+            raise HTTPException(status_code=404, detail="Producto no encontrado")
+
+        producto.habilitado = not producto.habilitado
+        return producto
+
 

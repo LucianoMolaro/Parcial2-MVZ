@@ -59,6 +59,14 @@ def actualizar_disponibilidad(
 ):
     return producto_service.update_disponibilidad(uow, producto_id, datos)
 
+@router.patch("/modificar-estado/{producto_id}", response_model=ProductoRead)
+def actualizar_disponibilidad(
+    producto_id: int,
+    uow: UnitOfWork = Depends(get_uow),
+    _=Depends(require_role(["ADMIN", "STOCK"])),
+):
+    return producto_service.modificar_estado(uow, producto_id)
+
 
 @router.patch("/{producto_id}/reactivar", response_model=ProductoRead)
 async def reactivar_producto(
@@ -83,7 +91,7 @@ async def subir_imagen_producto(
     return producto_service.update_imagen(uow, producto_id, resultado["url"])
 
 
-@router.delete("/{producto_id}", status_code=204)
+@router.delete("/eliminar/{producto_id}", status_code=204)
 def eliminar_producto(
     producto_id: int,
     uow: UnitOfWork = Depends(get_uow),

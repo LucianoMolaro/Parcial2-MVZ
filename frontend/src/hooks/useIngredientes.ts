@@ -37,7 +37,7 @@ export function useIgredienteMutations(){
             toast("El ingrediente se creó correctamente", "success")
         },
         onError: (error) => {
-            modal(error.message, "Error", "error");
+            modal(error.message, "Error al crear", "error");
         },
     });
 
@@ -50,7 +50,7 @@ export function useIgredienteMutations(){
             toast("El ingrediente se actualizó correctamente", "success")
         },
         onError: (error) => {
-            modal(error.message, "Error", "error");
+            modal(error.message, "Error al editar", "error");
         },
     });
 
@@ -63,7 +63,7 @@ export function useIgredienteMutations(){
             toast(`El ingrediente se ${data.habilitado ? "desactivo" : "activo" } correctamente`, "success")
         },
         onError: (error) => {
-            modal(error.message, "Error", "error");
+            modal(error.message, "Error al deshabilitar", "error");
         },
     });
 
@@ -76,7 +76,7 @@ export function useIgredienteMutations(){
             toast("El ingrediente se desactivo correctamente", "success")
         },
         onError: (error) => {
-            modal(error.message, "Error", "error");
+            modal(error.message, "Error al eliminar", "error");
         },
     });
 
