@@ -109,6 +109,8 @@ def delete(uow: UnitOfWork, categoria_id: int) -> None:
                 detail="No se puede eliminar una categoría con productos activos",
             )
 
+        uow.categoria.delete(c)
+
 
 def get_arbol_y_subcategorias (uow: UnitOfWork, id: int):
     categoria = uow.categoria.get_by_id(id)

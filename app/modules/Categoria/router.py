@@ -84,7 +84,7 @@ async def crear_categoria(
 
 @router.put("/editar/{categoria_id}", response_model=CategoriaRead, status_code=status.HTTP_200_OK)
 async def editar_categoria(
-    datos: int,
+    datos: CategoriaRead,
     uow: UnitOfWork = Depends(get_uow),
     _=Depends(require_role(["ADMIN"])),
 ):

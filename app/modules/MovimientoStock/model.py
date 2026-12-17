@@ -13,7 +13,7 @@ from app.modules.Pedido.model import Pedido
 class MovimientoStock(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     pedido_id: Optional[int] = Field(foreign_key="pedido.id")
-    ingrediente_id: Optional[int] = Field(foreign_key="ingrediente.id")
+    ingrediente_id: Optional[int] = Field(foreign_key="ingrediente.id", ondelete="SET NULL")
     producto_id: Optional[int] = Field(foreign_key="producto.id")
     stock_anterior: Decimal = Field(max_digits=12, decimal_places=6, sa_type=Numeric(12,6))
     cantidad: Decimal = Field(max_digits=12, decimal_places=6, sa_type=Numeric(12,6), gt=0)

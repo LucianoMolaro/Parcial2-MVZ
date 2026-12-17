@@ -25,7 +25,23 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         onSuccess: ( usuario ) => {
             queryClient.setQueryData(['usuario'], usuario)
             toast(`Sesion iniciada correctamente: ${usuario.nombre}`, "success")
-            navigate('/admin/categorias')
+            switch(usuario.rol.codigo){
+              case "ADMIN":
+                navigate("/admin/dashboard")
+                break
+
+              case "STOCK":
+                navigate("/admin/ingredientes")
+                break
+              
+              case "PEDIDOS":
+                navigate("/control/pedidos")
+                break
+              
+              default:
+                navigate("/catalogo")
+                break
+            }
         },
         onError: (error) => {
             modal(error.message, "Error", "error");

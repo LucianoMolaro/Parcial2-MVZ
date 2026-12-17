@@ -77,10 +77,10 @@ export default function PaginaDetallePedidoAdmin() {
   const eventos = [
     { titulo: "Pedido creado", fecha: pedido.created_at, codigo: "", desde: "" },
     ...pedido.historial.map((h) => ({
-      titulo: textoEstado(h.estado_hacia_id),
+      titulo: textoEstado(h.estado_hacia.codigo),
       fecha: h.created_at,
-      codigo: h.estado_hacia_id,
-      desde: h.estado_desde_id,
+      codigo: h.estado_hacia.codigo,
+      desde: h.estado_desde,
     })),
   ].sort((a, b) => aFecha(a.fecha).getTime() - aFecha(b.fecha).getTime());
 
@@ -190,7 +190,7 @@ export default function PaginaDetallePedidoAdmin() {
                         <div className="flex min-w-0 flex-col">
                           <span className="text-xs font-semibold text-[#1E1E24]">{ev.titulo}</span>
                           {ev.desde && (
-                            <span className="text-[11px] text-gray-400">desde {textoEstado(ev.desde)}</span>
+                            <span className="text-[11px] text-gray-400">desde {textoEstado(ev.codigo)}</span>
                           )}
                         </div>
 

@@ -49,7 +49,7 @@ export function useCategorias(filtros: CategoriaFiltros){
             queryClient.invalidateQueries({
                 queryKey: ["categorias"],
             });
-            toast('La categoria fue creada correctamente', 'success')
+            toast('La categoria fue editada correctamente', 'success')
         },
         onError: (error) => {
             modal(error.message, "Error", "error");
@@ -76,7 +76,7 @@ export function useCategorias(filtros: CategoriaFiltros){
             queryClient.invalidateQueries({
                 queryKey: ["categorias"],
             });
-            toast('La categoria fue creada correctamente', 'success')
+            toast('La categoria fue eliminada correctamente', 'success')
         },
 
         onError: (error) => {

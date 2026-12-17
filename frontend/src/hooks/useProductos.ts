@@ -27,7 +27,7 @@ export function useProductos(filtros: ProductosFiltros){
             queryClient.invalidateQueries({queryKey: ["productos"]})
         },
         onError: (error) => {
-            modal(error.message, "Error", "error");
+            modal(error.message, "Error al crear", "error");
         }
     })
 
@@ -38,18 +38,18 @@ export function useProductos(filtros: ProductosFiltros){
             queryClient.invalidateQueries({queryKey: ['productos']})
         },
         onError: (error) => {
-            modal(error.message, "Error", "error");
+            modal(error.message, "Error al editar", "error");
         }
     })
 
     const modificarEstado = useMutation({
         mutationFn: modificarEstadoProducto,
         onSuccess: (data: ProductoRead)=>{
-            toast(`El ingrediente se ${data.habilitado ? "desactivo" : "activo" } correctamente`, "success")
+            toast(`El producto se ${data.habilitado ? "desactivo" : "activo" } correctamente`, "success")
             queryClient.invalidateQueries({queryKey: ["productos"]})
         },
         onError: (error) => {
-            modal(error.message, "Error", "error");
+            modal(error.message, "Error al modificar", "error");
         }
     })
 
@@ -60,7 +60,7 @@ export function useProductos(filtros: ProductosFiltros){
             queryClient.invalidateQueries({queryKey: ["productos"]})
         },
         onError: (error) => {
-            modal(error.message, "Error", "error");
+            modal(error.message, "Error al borrar", "error");
         }
     })
 

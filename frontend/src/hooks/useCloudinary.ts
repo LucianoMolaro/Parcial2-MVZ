@@ -14,11 +14,21 @@ export function useCloudinary(){
     })
 
     const eliminarImg = useMutation({
-        mutationFn: eliminarImagen
+        mutationFn: eliminarImagen,
+        onSuccess: ()=>{
+
+        },
+        onError: (error) => {
+            modal(error.message, "Error al eliminar la imagen", "error");
+        },
+
     })
 
     const subirMultiplesArchivosImg = useMutation({
-        mutationFn: subirMultiples
+        mutationFn: subirMultiples,
+        onError: (error) => {
+            modal(error.message, "Error al eliminar la imagen", "error");
+        },
     })
 
     const eliminarMultiplesImg = useMutation({

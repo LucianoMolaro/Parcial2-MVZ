@@ -9,7 +9,6 @@ import PrivateRoute from "./PrivateRoute";
 import PaginaRegistro from "./pages/Registro";
 import PaginaProductosAdmin from "./pages/Gestion/Productos";
 import PaginaIngredientesAdmin from "./pages/Gestion/Ingredientes";
-import PaginaUsuariosAdmin from "./pages/Gestion/Usuarios";
 import PaginaCatalogo from "./pages/Clientes/CatalogoPrincipal";
 import PaginaPedidosControl from "./pages/Gestion/PedidosGestion";
 import Layout from "./components/Layout";
@@ -39,15 +38,15 @@ export default function App() {
           {/* Rutas de Pedidos */}
           <Route path="control/pedidos" element={<PrivateRoute rol={["PEDIDOS", "ADMIN"]}><PaginaPedidosControl /></PrivateRoute>} />
           <Route path="control/pedido/:id" element={<PrivateRoute rol={["PEDIDOS", "ADMIN"]}><PaginaDetallePedidoAdmin /></PrivateRoute>} />
-          {/* <Route path="control/pedidos/:id" element={<PrivateRoute rol={["PEDIDOS", "ADMIN"]}><PaginaDetallePedidoControl /></PrivateRoute>} /> */}
+
           
           {/* Rutas de Administración */}
           <Route path="admin/ingredientes" element={<PrivateRoute rol={["ADMIN", "STOCK"]}><PaginaIngredientesAdmin /></PrivateRoute>} />
-          <Route path="admin/categorias" element={<PaginaCategorias />} />
+          <Route path="admin/categorias" element={<PrivateRoute rol={["ADMIN"]}><PaginaCategorias /></PrivateRoute>} />
           <Route path="admin/dashboard" element={<PrivateRoute rol={["ADMIN"]}><PaginaDashboard /></PrivateRoute>} />
-          <Route path="admin/productos" element={<PaginaProductosAdmin />} />
-          <Route path="movimientos/historial" element={<Inventario />} />
-          <Route path="admin/usuarios" element={<PrivateRoute rol={["ADMIN"]}><PaginaUsuariosAdmin /></PrivateRoute>} />
+          <Route path="admin/productos" element={<PrivateRoute rol={["ADMIN", "STOCK"]}><PaginaProductosAdmin /></PrivateRoute>} />
+          <Route path="movimientos/historial" element={<PrivateRoute rol={["ADMIN", "STOCK"]}><Inventario /></PrivateRoute>} />
+
           
         </Route>
       </Routes>
